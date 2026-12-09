@@ -62,6 +62,7 @@ public sealed class Settings
     public bool TabTray { get; set; } = true;
     public bool TabClipboard { get; set; } = true;
     public bool TabSystem { get; set; } = true;
+    public bool TabTools { get; set; } = true;
 
     /// <summary>The Home tab's widgets, in order. The pencil on the Home tab arranges them.</summary>
     public List<string> HomeWidgets { get; set; } = new() { "clock", "media", "battery", "system" };
@@ -94,6 +95,20 @@ public sealed class Settings
     public bool RumbleSkipDocked { get; set; } = true;
     public double RumbleIntensity { get; set; } = 0.3;
     public List<RumbleSong> RumbleSongs { get; set; } = new();
+
+    // Tools, each with its own keys (Ctrl+Alt, as the island's). Off, its keys are left free for other apps.
+    public bool ToolRing { get; set; } = true;
+    public bool ToolCapture { get; set; } = true;
+    public bool ToolCaptureText { get; set; } = true;
+    public bool ToolDictate { get; set; } = true;
+    /// <summary>Dictation types what was said into the app you were in, as well as copying it.</summary>
+    public bool DictatePastes { get; set; } = true;
+    public bool ToolSnap { get; set; } = true;
+    /// <summary>The call timer with Mute and Leave in Zoom, Teams and Webex, and Ctrl+Alt+Shift+M to mute.</summary>
+    public bool LiveCalls { get; set; } = true;
+
+    /// <summary>The welcome tour has been seen (it shows the first time Isola starts).</summary>
+    public bool Onboarded { get; set; }
 
     // Other
     public bool NotifyLinks { get; set; } = true;

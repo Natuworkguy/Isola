@@ -76,6 +76,7 @@ sealed class SettingsWindow : Window
         AddTab("", "General");
         AddTab("", "Display");
         AddTab("", "Island");
+        AddTab("\uE90F", "Tools");
         Show(0);
 
         SourceInitialized += (_, _) => DarkTitleBar();
@@ -215,7 +216,8 @@ sealed class SettingsWindow : Window
             {
                 case 0: General(); break;
                 case 1: Display(); break;
-                default: Island(); break;
+                case 2: Island(); break;
+                default: ToolsPage(); break;
             }
         else
         {
@@ -226,6 +228,8 @@ sealed class SettingsWindow : Window
             Display();
             pageName = "Island";
             Island();
+            pageName = "Tools";
+            ToolsPage();
             pageName = "";
             if (found == 0)
             {
@@ -250,7 +254,8 @@ sealed class SettingsWindow : Window
             Row("Dynamic Island", Switch(s.IslandOn, v => { s.IslandOn = v; about.Text = IslandAbout(v); }), Ui.Media),
             about);
         Section("Startup",
-            Row("Launch at login", Switch(s.LaunchAtLogin, v => s.LaunchAtLogin = v)));
+            Row("Launch at login", Switch(s.LaunchAtLogin, v => s.LaunchAtLogin = v)),
+            Row("Welcome tour", Button("Show the Welcome Tour", WelcomeWindow.Open)));
         var version = Assembly.GetExecutingAssembly().GetName().Version;
         Section("About",
             Row("Isola", Value($"Version {version?.ToString(3) ?? "1.0.0"}")),
@@ -271,8 +276,8 @@ sealed class SettingsWindow : Window
     }
 
     static string IslandAbout(bool on) => on
-        ? "Isola is a toolkit, and the island is one of its features. Turn it off to keep the File Tray, the Basket and the clipboard without an island at the top of the screen."
-        : $"The island stays out of sight. {IslandWindow.HotKeyText} or the tray icon still opens it, and it shows for a moment when a tool or a timer needs to tell you something. Windows keeps its own volume overlay.";
+        ? "Isola is a toolkit, and the island is one of its features. Turn it off to keep the tools, the File Tray, the Basket and the clipboard without an island at the top of the screen."
+        : $"The island stays out of sight. {IslandWindow.HotKeyText}, the Ring or the tray icon still opens it, and it shows for a moment when a tool or a timer needs to tell you something. Windows keeps its own volume overlay.";
 
     void Display()
     {
@@ -313,7 +318,8 @@ sealed class SettingsWindow : Window
             Row("Media", Switch(s.TabMedia, v => s.TabMedia = v), Ui.Media),
             Row("File Tray", Switch(s.TabTray, v => s.TabTray = v), Ui.Folder),
             Row("Clipboard", Switch(s.TabClipboard, v => s.TabClipboard = v), Ui.Paste),
-            Row("System", Switch(s.TabSystem, v => s.TabSystem = v), Ui.Gauge));
+            Row("System", Switch(s.TabSystem, v => s.TabSystem = v), Ui.Gauge),
+            Row("Tools", Switch(s.TabTools, v => s.TabTools = v), "\uE90F"));
         Section("Live Activities",
             Row("Volume", Switch(s.LiveVolume, v => s.LiveVolume = v)),
             Row("Brightness", Switch(s.LiveBrightness, v => s.LiveBrightness = v)),
@@ -393,6 +399,85 @@ sealed class SettingsWindow : Window
 
     // MARK: Building blocks
 
+    /// <summary>The Mac's Tools page: each tool with its keys, on or off; off, its keys are left for other apps.</summary>
+    void ToolsPage()
+    {
+        var s = Settings.Current;
+        Section("The Ring",
+            ToolRow("Ring of tools around the pointer", Tools.Label(Tools.Shortcut.Ring), s.ToolRing, v => s.ToolRing = v),
+            Caption("Capture, copy text, dictate, pick a colour, open the tray or the clipboard, snap a window. Click one or press its number."));
+        Section("Screen",
+            ToolRow("Capture an area and mark it up", Tools.Label(Tools.Shortcut.Capture), s.ToolCapture, v => s.ToolCapture = v),
+            ToolRow("Copy the text in an area", Tools.Label(Tools.Shortcut.CaptureText), s.ToolCaptureText, v => s.ToolCaptureText = v),
+            Caption("Drag over an area or click a window. Text is read on this PC, in the languages Windows has installed."));
+        Section("Dictation",
+            ToolRow("Dictate anywhere (again to stop)", Tools.Label(Tools.Shortcut.Dictate), s.ToolDictate, v => s.ToolDictate = v),
+            Row("Type it where I was", Switch(s.DictatePastes, v => s.DictatePastes = v)),
+            Caption("What you say shows in the island as you say it, and goes on the clipboard. Windows needs Online speech recognition turned on for it."),
+            Row("Speech privacy settings", Button("Open", () => Launch("ms-settings:privacy-speech"))));
+        Section("Windows",
+            Row("Snap windows from the keyboard", Switch(s.ToolSnap, v => s.ToolSnap = v)),
+            Row("Halves", KeyCaps("Ctrl+Alt+ \u2190 \u2192 \u2191 \u2193")),
+            Row("Fill the screen, centre", Keys(Tools.Label(Tools.Shortcut.Maximize), Tools.Label(Tools.Shortcut.Center))),
+            Row("Quarters", KeyCaps("Ctrl+Alt+ U I J K")),
+            Row("Thirds", KeyCaps("Ctrl+Alt+ D F G")));
+        Section("Calls",
+            ToolRow("Call timer, Mute and Leave in Zoom and Teams", Tools.Label(Tools.Shortcut.Mute), s.LiveCalls, v => s.LiveCalls = v),
+            Caption("The shortcut mutes this PC's own microphone, so it works whatever the app."));
+        Section("Keyboards",
+            Caption("On keyboards with AltGr, Ctrl+Alt and a letter can type a character. Turn a tool off here to leave its keys free."));
+    }
+
+    /// <summary>A tool's row: what it does, its keys, and its switch, with room between them.</summary>
+    static FrameworkElement ToolRow(string title, string keys, bool value, Action<bool> set)
+    {
+        var right = new StackPanel { Orientation = Orientation.Horizontal };
+        var caps = KeyCaps(keys);
+        caps.Margin = new Thickness(0, 0, 12, 0);
+        right.Children.Add(caps);
+        right.Children.Add(Switch(value, set));
+        return Row(title, right);
+    }
+
+    /// <summary>Keys, written on a small cap.</summary>
+    static FrameworkElement KeyCaps(string keys) => new Border
+    {
+        Child = new TextBlock { Text = keys, FontSize = 11, Foreground = Ui.White(0.85) },
+        Padding = new Thickness(7, 3, 7, 3), CornerRadius = new CornerRadius(5), Background = Ui.White(0.07),
+        BorderBrush = Ui.White(0.12), BorderThickness = new Thickness(1), VerticalAlignment = VerticalAlignment.Center,
+    };
+
+    static FrameworkElement Keys(params string[] keys)
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal };
+        for (var i = 0; i < keys.Length; i++)
+        {
+            var cap = KeyCaps(keys[i]);
+            if (i > 0) cap.Margin = new Thickness(8, 0, 0, 0);
+            row.Children.Add(cap);
+        }
+        return row;
+    }
+
+    /// <summary>A small rounded button, as Quit's.</summary>
+    static FrameworkElement Button(string title, Action click)
+    {
+        var b = new Border
+        {
+            Child = new TextBlock { Text = title, FontSize = 12.5 }, Padding = new Thickness(12, 4, 12, 4),
+            CornerRadius = new CornerRadius(6), Background = Ui.White(0.1), Cursor = Cursors.Hand,
+        };
+        Ui.Hover(b, Ui.White(0.1), Ui.White(0.16));
+        b.MouseLeftButtonUp += (_, _) => click();
+        return b;
+    }
+
+    static void Launch(string uri)
+    {
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(uri) { UseShellExecute = true }); }
+        catch { }
+    }
+
     void Section(string title, params FrameworkElement[] rows)
     {
         // Searching: only the rows that match (by their own words or the section's title), under the page's name.
@@ -462,7 +547,7 @@ sealed class SettingsWindow : Window
     static void Save() => Settings.Save();
 
     /// <summary>A Mac switch: a capsule that slides its knob across and fills with the accent colour.</summary>
-    static FrameworkElement Switch(bool value, Action<bool> set)
+    internal static FrameworkElement Switch(bool value, Action<bool> set)
     {
         const double W = 38, H = 22, Knob = 18;
         var on = value;

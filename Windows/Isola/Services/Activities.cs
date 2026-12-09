@@ -66,13 +66,20 @@ public static class Activities
         peekTimer.Tick += (_, _) => DismissPeek();
     }
 
-    public static LiveActivity? Peeked => PeekId is null ? null : list.FirstOrDefault(a => a.Id == PeekId);
+    public static LiveActivity? Peeked => PeekId is null ? null : list.FirstOrDefault(a => a.Id == PeekId && Shows(a));
+
+    /// <summary>
+    /// Activities of Isola's own tools, as dictation, which show even with the island turned off (as on the Mac): a
+    /// tool that is listening has to say so.
+    /// </summary>
+    static readonly HashSet<string> toolIds = new() { "isola.dictation" };
+    static bool Shows(LiveActivity a) => Settings.Current.IslandOn || toolIds.Contains(a.Id);
 
     /// <summary>The activity for the ears, or null for media (or nothing).</summary>
     public static LiveActivity? Compact(bool mediaPlaying)
     {
         LiveActivity? best = null;
-        foreach (var a in list) if (best is null || a.Priority > best.Priority) best = a;
+        foreach (var a in list) if (Shows(a) && (best is null || a.Priority > best.Priority)) best = a;
         return best is not null && mediaPlaying && best.Priority <= 1 ? null : best;
     }
 

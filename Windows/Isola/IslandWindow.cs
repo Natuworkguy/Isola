@@ -15,7 +15,7 @@ using Isola.Views;
 
 namespace Isola;
 
-public enum IslandTab { Home, Media, Tray, Clipboard, System }
+public enum IslandTab { Home, Media, Tray, Clipboard, System, Tools }
 
 /// <summary>
 /// The island: a transparent, always-on-top window at the top of the screen holding one shape that springs between
@@ -87,6 +87,7 @@ sealed class IslandWindow : Window
     bool open, pinned, keyboardMode, hudShown, dragInside;
     // Opened from the keyboard: stays open until the pointer has visited it, or the shortcut is pressed again.
     bool heldOpen;
+    List<IslandTab> enabledTabs = new();
     bool hotKeyOn;
     double swipeX, swipeY;
     DateTime lastSwipe;
@@ -220,6 +221,11 @@ sealed class IslandWindow : Window
         views[IslandTab.Tray] = new TrayView(tray, this);
         views[IslandTab.Clipboard] = clipboardView;
         views[IslandTab.System] = new SystemView(stats);
+        views[IslandTab.Tools] = new ToolsView(() =>
+        {
+            heldOpen = false;
+            Collapse();
+        });
         foreach (var v in views.Values)
         {
             v.Root.Opacity = 0;
@@ -375,8 +381,24 @@ sealed class IslandWindow : Window
         Expand();
     }
 
+    /// <summary>
+    /// Opened on one tab, from the Ring (the File Tray, the clipboard), held open until the pointer has visited it.
+    /// A tab that is turned off leaves the island on the one it was on.
+    /// </summary>
+    public void OpenTab(IslandTab next)
+    {
+        if (Settings.Current.ActivitiesOnly) return;
+        if (enabledTabs.Contains(next) && next != tab) SelectTab(next, open);
+        heldOpen = true;
+        Expand();
+    }
+
+    /// <summary>Ctrl+Alt+A was pressed: the welcome tour listens, to show that it worked.</summary>
+    public static event Action? HotKeyPressed;
+
     void ToggleFromKeyboard()
     {
+        HotKeyPressed?.Invoke();
         if (Settings.Current.ActivitiesOnly) return;
         if (open)
         {
@@ -447,8 +469,10 @@ sealed class IslandWindow : Window
         if (Settings.Current.TabTray) tabs.Add(IslandTab.Tray);
         if (Settings.Current.TabClipboard) tabs.Add(IslandTab.Clipboard);
         if (Settings.Current.TabSystem) tabs.Add(IslandTab.System);
+        if (Settings.Current.TabTools) tabs.Add(IslandTab.Tools);
         if (tabs.Count == 0) tabs.Add(IslandTab.Media);
         if (!tabs.Contains(tab)) tab = tabs[0];
+        enabledTabs = tabs;
         tabBar.SetTabs(tabs, tab);
         SelectTab(tab, false);
         Refresh();
@@ -705,8 +729,9 @@ sealed class IslandWindow : Window
     Mode Current =>
         open ? Mode.Open
         : banner is not null ? Mode.Banner
-        : !Settings.Current.IslandOn ? Mode.Idle
         : Activities.Peeked is not null ? Mode.Card
+        // Turned off, the island still shows what a tool is doing (dictation), and nothing else.
+        : !Settings.Current.IslandOn ? (Activities.Compact(false) is not null ? Mode.Activity : Mode.Idle)
         : hudShown ? Mode.Hud
         : Activities.Compact(media.Primary?.IsPlaying == true) is not null ? Mode.Activity
         : media.Primary?.IsPlaying == true ? Mode.Playing
@@ -1104,6 +1129,7 @@ sealed class TabBar : Border
         IslandTab.Media => (Ui.Media, "Media"),
         IslandTab.Tray => (Ui.Folder, "File Tray"),
         IslandTab.Clipboard => (Ui.Paste, "Clipboard"),
+        IslandTab.Tools => ("\uE90F", "Tools"),
         _ => (Ui.Gauge, "System"),
     };
 

@@ -119,6 +119,37 @@ static class Native
         finally { Marshal.FreeHGlobal(pointer); }
     }
 
+    // Pressing keys for Isola's tools: pasting what was dictated, leaving a call.
+    public const byte VK_SHIFT = 0x10, VK_CONTROL = 0x11, VK_MENU = 0x12, VK_LWIN = 0x5B;
+    [DllImport("user32.dll")] static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
+    [DllImport("user32.dll")] public static extern short GetAsyncKeyState(int key);
+
+    /// <summary>True while KEY is held down, wherever the focus is.</summary>
+    public static bool IsDown(int key) => (GetAsyncKeyState(key) & 0x8000) != 0;
+
+    /// <summary>Presses KEYS together, in order, and lets them go in the other order, as a person would.</summary>
+    public static void Chord(params byte[] keys)
+    {
+        const uint up = 0x0002;
+        foreach (var k in keys) keybd_event(k, 0, 0, UIntPtr.Zero);
+        for (var i = keys.Length - 1; i >= 0; i--) keybd_event(keys[i], 0, up, UIntPtr.Zero);
+    }
+
+    /// <summary>
+    /// Brings HWND to the front. Windows only lets the app in front, or one the user just pressed a key in, move
+    /// another forward, so a tap of Alt counts as that key, as other launchers do.
+    /// </summary>
+    public static void BringForward(IntPtr hwnd)
+    {
+        const uint extended = 0x0001, up = 0x0002;
+        keybd_event(VK_MENU, 0, extended, UIntPtr.Zero);
+        keybd_event(VK_MENU, 0, extended | up, UIntPtr.Zero);
+        if (IsIconic(hwnd)) ShowWindow(hwnd, 9 /* SW_RESTORE */);
+        SetForegroundWindow(hwnd);
+    }
+
+    [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hwnd);
+
     [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
     [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X, Y; }
 

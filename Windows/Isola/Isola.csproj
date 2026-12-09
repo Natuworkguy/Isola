@@ -31,6 +31,9 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Isola.ico" LogicalName="Isola.ico" />
+    <!-- The welcome tour's film and pictures, the same as the Mac's. -->
+    <EmbeddedResource Include="../../macOS/Resources/Tour-*.jpg" LogicalName="%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../macOS/Resources/Welcome.mp4" LogicalName="Welcome.mp4" />
   </ItemGroup>
 
 </Project>

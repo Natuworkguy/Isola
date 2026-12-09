@@ -229,6 +229,10 @@ public sealed class SystemActivities
 
     // MARK: Downloads and screenshots
 
+    /// <summary>Files Isola writes itself, such as a capture saved from the markup window: they are not news.</summary>
+    static readonly HashSet<string> own = new(StringComparer.OrdinalIgnoreCase);
+    public static void Own(string path) => own.Add(path);
+
     static readonly HashSet<string> Partial = new(StringComparer.OrdinalIgnoreCase) { ".crdownload", ".part", ".partial", ".tmp", ".download", ".opdownload" };
 
     void Watch()
@@ -253,7 +257,7 @@ public sealed class SystemActivities
             void Seen(string path) => dispatcher.BeginInvoke(() =>
             {
                 var name = Path.GetFileName(path);
-                if (name.StartsWith('.') || name.StartsWith('~') || Partial.Contains(Path.GetExtension(path))) return;
+                if (name.StartsWith('.') || name.StartsWith('~') || Partial.Contains(Path.GetExtension(path)) || own.Contains(path)) return;
                 pending.Add(path);
                 settle.Stop();
                 settle.Start();

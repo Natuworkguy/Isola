@@ -46,6 +46,11 @@ static class Hub
         shake.Start();
 
         trayIcon = new TrayIcon(OpenSettings, Quit, () => Island.OpenFromMenu());
+        // The tools' shortcuts, and calls in the island.
+        Tools.Start();
+        CallControls.Shared.Start();
+        // The welcome tour, the first time, once the island has settled in.
+        if (!Settings.Current.Onboarded) Tools.After(1.2, WelcomeWindow.Open);
         await Media.StartAsync();
         ControllerRumble.Shared.Start();
     }

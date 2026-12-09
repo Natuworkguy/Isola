@@ -41,8 +41,8 @@ Windows SmartScreen may warn about an unsigned app the first time: choose More i
 ## Features
 
 The Dynamic Island is one of Isola's features, with its own switch in Settings, General and in the tray icon's menu.
-Turned off, the island stays out of sight: Ctrl+Alt+A or the tray icon still opens it, and it shows for a moment when
-the File Tray, the Basket or a ringing timer needs to tell you something. When the island shrinks or goes away, it
+Turned off, the island stays out of sight: Ctrl+Alt+A, the Ring or the tray icon still opens it, and it shows for a
+moment when a tool, the File Tray, the Basket or a ringing timer needs to tell you something. When the island shrinks or goes away, it
 melts back up into the top edge, as on the Mac.
 
 - **Home:** a row of live widgets, and a pencil that arranges them right in the island: drag them into a new order, or
@@ -57,6 +57,16 @@ melts back up into the top edge, as on the Mac.
 - **Clipboard:** text, links, colours and images you copy, as cards you can search. Click one to copy it again. Kept
   in `%AppData%\Isola`.
 - **System:** CPU, memory, disk and battery rings.
+- **Tools,** each on a Ctrl+Alt shortcut, in the island's Tools tab and the Ring, and each can be turned off in
+  Settings, Tools (which leaves its keys free for other apps):
+  - **The Ring** (Ctrl+Alt+Space): a circle of tools around the pointer. Click one or press its number.
+  - **Capture** (Ctrl+Alt+Shift+S): drag over an area or click a window, then mark it up (pen, arrow, box,
+    highlighter, blur, text) and copy it, save it to Downloads or drop it in the tray. **Copy text**
+    (Ctrl+Alt+Shift+T) reads the text in an area on this PC and copies it.
+  - **Dictation** (Ctrl+Alt+Shift+D): what you say shows in the island as you say it, then is typed where you were.
+  - **Window snapping:** Ctrl+Alt and an arrow for halves, U I J K for quarters, D F G for thirds, Enter to fill and
+    C to centre.
+  - **Calls** in Zoom and Teams: a call timer, with Mute and Leave; Ctrl+Alt+Shift+M mutes the microphone.
 - **Live Activities:**
   - Volume and brightness (laptop screens) as a bar in the island. On Windows 10 Isola can hide the volume overlay.
   - Isola's Timer and Focus sessions ring in the island with Stop and Repeat, and count in the ears while they run,
@@ -95,13 +105,17 @@ melts back up into the top edge, as on the Mac.
   island and takes on its colour, denser over bright windows so text stays clear, with a lens of light inside the
   edge, a bright rim and a highlight that follows the pointer.
 
-Settings has a search box (Ctrl+F) that finds each setting on any page and shows it there, ready to change.
+Settings has a search box (Ctrl+F) that finds each setting on any page and shows it there, ready to change. A welcome
+tour shows the way the first time, as on the Mac: its keys press down as you press yours. Settings, General shows it
+again.
 
 ## Differences from the Mac version
 
 - There is no notch, so the island floats at the top centre of the main screen.
-- The Mac's tools (Capture, Copy text, Dictation, the Ring, window snapping, calls and menu bar tidying) and its
-  welcome tour are not on Windows yet.
+- No menu bar tidying, Safari tools or FaceTime calls: they belong to macOS.
+- Dictation uses Windows' own speech recognition, which needs Online speech recognition turned on (Settings, Privacy
+  and security, Speech) and sends what you say to Microsoft's online service to turn it into text.
+- On keyboards with AltGr, Ctrl+Alt and a letter can type a character; turn a tool off to leave its keys free.
 - No lock screen cards: Windows shows its lock screen on a separate, secure desktop that apps cannot draw on.
 - No Calendar tab: Windows only shares calendar events with packaged Store apps.
 - Windows blurs behind whole windows only, so the blur comes from a window of its own kept just under the island and
