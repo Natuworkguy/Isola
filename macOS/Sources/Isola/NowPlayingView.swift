@@ -4,20 +4,47 @@ struct NowPlayingView: View {
     @ObservedObject var monitor: NowPlayingMonitor
     @ObservedObject private var floating = FloatingPlayer.shared
     @State private var scrubFraction: Double?
+    /// The player clicked in the list, grown to fill the tab, while more than one plays.
+    @State private var focusedID: String?
+    @Namespace private var hero
+
+    private static let grow = Animation.spring(response: 0.5, dampingFraction: 0.84)
 
     var body: some View {
-        if monitor.players.count > 1 {
-            VStack(spacing: 6) {
-                // how many are playing, and the floating player, which shows them all too
-                HStack {
-                    Text("\(monitor.players.count) playing")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.55))
-                    Spacer()
-                    popOutButton
+        content
+            .onChange(of: monitor.players.map(\.id)) { _, ids in
+                // It stopped, or it's the only one left: back to the list (or the one player's own view).
+                if let focusedID, !ids.contains(focusedID) || ids.count < 2 {
+                    withAnimation(Self.grow) { self.focusedID = nil }
                 }
-                .padding(.horizontal, 4)
-                PlayerStack(monitor: monitor)
+            }
+    }
+
+    @ViewBuilder private var content: some View {
+        if monitor.players.count > 1 {
+            ZStack {
+                if let focusedID, let player = monitor.players.first(where: { $0.id == focusedID }) {
+                    FocusedPlayer(player: player, monitor: monitor, hero: hero, count: monitor.players.count) {
+                        withAnimation(Self.grow) { self.focusedID = nil }
+                    }
+                    .transition(.opacity)
+                } else {
+                    VStack(spacing: 6) {
+                        // how many are playing, and the floating player, which shows them all too
+                        HStack {
+                            Text("\(monitor.players.count) playing")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(.white.opacity(0.55))
+                            Spacer()
+                            popOutButton
+                        }
+                        .padding(.horizontal, 4)
+                        PlayerStack(monitor: monitor, hero: hero) { id in
+                            withAnimation(Self.grow) { focusedID = id }
+                        }
+                    }
+                    .transition(.opacity)
+                }
             }
         } else if monitor.hasTrack {
             HStack(spacing: 24) {
@@ -176,12 +203,14 @@ struct NowPlayingView: View {
 /// More than one app playing: a card each, stacked, the one on the island first.
 struct PlayerStack: View {
     @ObservedObject var monitor: NowPlayingMonitor
+    let hero: Namespace.ID
+    let select: (String) -> Void
 
     var body: some View {
         ScrollView(.vertical, showsIndicators: false) {
             VStack(spacing: 8) {
                 ForEach(monitor.players) { player in
-                    PlayerCard(player: player, monitor: monitor)
+                    PlayerCard(player: player, monitor: monitor, hero: hero) { select(player.id) }
                         .transition(.opacity.combined(with: .move(edge: .bottom)))
                 }
             }
@@ -193,6 +222,9 @@ struct PlayerStack: View {
 struct PlayerCard: View {
     let player: NowPlayer
     @ObservedObject var monitor: NowPlayingMonitor
+    let hero: Namespace.ID
+    /// A click on the card (not its buttons): it grows to fill the tab.
+    let select: () -> Void
     @State private var hovering = false
 
     private static let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
@@ -200,6 +232,7 @@ struct PlayerCard: View {
     var body: some View {
         HStack(spacing: 14) {
             ArtworkView(image: player.artwork, icon: player.icon, size: 58, radius: 12)
+                .matchedGeometryEffect(id: "art-\(player.id)", in: hero)
                 .shadow(color: player.tint.opacity(0.45), radius: 10, y: 4)
 
             VStack(alignment: .leading, spacing: 2) {
@@ -244,13 +277,12 @@ struct PlayerCard: View {
             }
         }
         .padding(10)
-        .background(Self.shape.fill(Color.white.opacity(hovering ? 0.11 : 0.07)))
+        .background(Self.shape.fill(Color.white.opacity(hovering ? 0.11 : 0.07))
+            .matchedGeometryEffect(id: "card-\(player.id)", in: hero))
         .overlay(alignment: .bottom) { progress }
         .clipShape(Self.shape)
         .contentShape(Self.shape)
-        .onTapGesture {
-            if !player.controllable { monitor.reveal(player) }
-        }
+        .onTapGesture(perform: select)
         .onHover { hovering = $0 }
         .animation(.easeOut(duration: 0.15), value: hovering)
     }
@@ -281,5 +313,138 @@ struct PlayerCard: View {
                 .contentTransition(.symbolEffect(.replace))
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// One of several players, grown to fill the tab: big artwork, the whole title, where it is in the track, and its
+/// controls, with a way back to the list.
+struct FocusedPlayer: View {
+    let player: NowPlayer
+    @ObservedObject var monitor: NowPlayingMonitor
+    let hero: Namespace.ID
+    let count: Int
+    let back: () -> Void
+    @State private var shown = false
+
+    private static let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if shown {
+                Button(action: back) {
+                    HStack(spacing: 4) {
+                        Image(systemName: "chevron.left").font(.system(size: 11, weight: .bold))
+                        Text("All \(count)").font(.system(size: 11.5, weight: .semibold))
+                    }
+                    .foregroundStyle(.white.opacity(0.75))
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+                    .background(Capsule().fill(Color.white.opacity(0.1)))
+                    .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .help("Back to all \(count) players")
+                .transition(.move(edge: .leading).combined(with: .opacity))
+            }
+
+            HStack(spacing: 20) {
+                ArtworkView(image: player.artwork, icon: player.icon, size: 116, radius: 18)
+                    .matchedGeometryEffect(id: "art-\(player.id)", in: hero)
+                    .shadow(color: player.tint.opacity(0.5), radius: 20, y: 8)
+                    .scaleEffect(player.isPlaying ? 1 : 0.95)
+
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 5) {
+                        if let icon = player.icon { Image(nsImage: icon).resizable().frame(width: 12, height: 12) }
+                        Text(player.controllable ? player.name : "\(player.name) · in the background")
+                    }
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.65))
+                    .lineLimit(1)
+                    Text(player.info.title.isEmpty ? player.name : player.info.title)
+                        .font(.system(size: 18, weight: .bold))
+                        .lineLimit(2)
+                    if !player.info.artist.isEmpty {
+                        Text(player.info.artist)
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(.white.opacity(0.62))
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 6)
+                    if player.info.duration > 0 { position }
+                    actions
+                }
+                .opacity(shown ? 1 : 0)
+                .offset(x: shown ? 0 : -12)
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(Self.shape.fill(Color.white.opacity(0.07))
+            .matchedGeometryEffect(id: "card-\(player.id)", in: hero))
+        .onAppear {
+            withAnimation(.spring(response: 0.42, dampingFraction: 0.85).delay(0.12)) { shown = true }
+        }
+    }
+
+    /// Where it is in the track, kept moving once a second.
+    private var position: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            let elapsed = NowPlayingMonitor.elapsed(player.info, at: context.date)
+            let fraction = min(max(elapsed / player.info.duration, 0), 1)
+            VStack(spacing: 4) {
+                GeometryReader { proxy in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Color.white.opacity(0.18))
+                        Capsule().fill(Color.white).frame(width: proxy.size.width * fraction)
+                    }
+                }
+                .frame(height: 5)
+                HStack {
+                    Text(Self.format(elapsed))
+                    Spacer()
+                    Text("-" + Self.format(max(player.info.duration - elapsed, 0)))
+                }
+                .font(.system(size: 10, weight: .medium).monospacedDigit())
+                .foregroundStyle(.white.opacity(0.5))
+            }
+        }
+    }
+
+    @ViewBuilder private var actions: some View {
+        if player.controllable {
+            HStack(spacing: 28) {
+                control("backward.fill", 16, .previous)
+                control(player.isPlaying ? "pause.fill" : "play.fill", 23, .playPause)
+                control("forward.fill", 16, .next)
+            }
+            .frame(maxWidth: .infinity)
+        } else {
+            // The Mac's media commands can't reach it; bring the app forward instead.
+            Button { monitor.reveal(player) } label: {
+                Label("Show \(player.name)", systemImage: "arrow.up.forward.app")
+                    .font(.system(size: 12, weight: .semibold))
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .background(Capsule().fill(Color.white.opacity(0.12)))
+            }
+            .buttonStyle(.plain)
+            .frame(maxWidth: .infinity)
+        }
+    }
+
+    private func control(_ symbol: String, _ size: CGFloat, _ command: NowPlayingMonitor.Command) -> some View {
+        Button { monitor.perform(command, on: player) } label: {
+            Image(systemName: symbol)
+                .font(.system(size: size))
+                .frame(width: 32, height: 28)
+                .contentTransition(.symbolEffect(.replace))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private static func format(_ seconds: Double) -> String {
+        let whole = Int(max(seconds, 0))
+        return String(format: "%d:%02d", whole / 60, whole % 60)
     }
 }

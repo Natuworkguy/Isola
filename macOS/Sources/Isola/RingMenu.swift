@@ -15,6 +15,7 @@ final class RingMenu {
     }
 
     private var panel: NSPanel?
+    private var model = RingModel()
     private var monitors: [Any] = []
     /// The app that was in front, for window snapping to act on it rather than on Isola.
     private var frontApp: NSRunningApplication?
@@ -51,7 +52,11 @@ final class RingMenu {
         panel.isOpaque = false
         panel.hasShadow = false
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-        panel.contentView = NSHostingView(rootView: RingView(items: items) { [weak self] item in self?.choose(item) })
+        let model = RingModel()
+        self.model = model
+        panel.contentView = NSHostingView(rootView: RingView(items: items, model: model) { [weak self] item in
+            self?.choose(item)
+        })
         panel.makeKeyAndOrderFront(nil)
         self.panel = panel
 
@@ -69,17 +74,23 @@ final class RingMenu {
         } as Any)
     }
 
+    /// Puts the Ring away: the tools fold back into the middle as the disc shrinks and fades, and a chosen tool
+    /// swells and fades where it was. The panel goes once that has played.
     private func hide() {
         monitors.forEach { NSEvent.removeMonitor($0) }
         monitors = []
-        panel?.orderOut(nil)
+        guard let closing = panel else { return }
         panel = nil
+        closing.ignoresMouseEvents = true
+        withAnimation(.easeIn(duration: 0.2)) { model.shown = false }
+        DispatchQueue.main.asyncAfter(deadline: .now() + RingModel.vanish) { closing.orderOut(nil) }
     }
 
     private func choose(_ item: Item) {
+        model.chosen = item.id
         hide()
         // the ring gone before a capture starts, so it isn't in the picture
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { item.perform() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + RingModel.vanish + 0.04) { item.perform() }
     }
 
     private func snap(_ spot: WindowSnap.Spot) {
@@ -113,18 +124,33 @@ private final class KeyPanel: NSPanel {
     override var canBecomeKey: Bool { true }
 }
 
+/// Whether the Ring is out, and the tool picked as it goes away.
+final class RingModel: ObservableObject {
+    /// How long the Ring takes to go away.
+    static let vanish: TimeInterval = 0.26
+    @Published var shown = false
+    @Published var chosen: Int?
+}
+
 struct RingView: View {
     let items: [RingMenu.Item]
+    @ObservedObject var model: RingModel
     let choose: (RingMenu.Item) -> Void
     @State private var hovered: Int?
-    @State private var shown = false
 
     var body: some View {
+        let shown = model.shown
         ZStack {
             RingBackdrop()
+                .scaleEffect(shown ? 1 : (model.chosen == nil ? 0.6 : 0.85))
+                .opacity(shown ? 1 : 0)
+                .animation(shown ? .spring(response: 0.34, dampingFraction: 0.78) : .easeIn(duration: 0.2), value: shown)
             RingCentre(title: centreTitle, hint: centreHint)
+                .opacity(shown ? 1 : 0)
+                .scaleEffect(shown ? 1 : 0.8)
+                .animation(.easeOut(duration: shown ? 0.25 : 0.12), value: shown)
             ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                RingButton(item: item, index: index, count: items.count, shown: shown,
+                RingButton(item: item, index: index, count: items.count, shown: shown, chosen: model.chosen == item.id,
                            hovered: hovered == item.id, choose: choose) { inside in
                     if inside {
                         hovered = item.id
@@ -135,7 +161,7 @@ struct RingView: View {
             }
         }
         .frame(width: 300, height: 300)
-        .onAppear { shown = true }
+        .onAppear { model.shown = true }
     }
 
     private var centreTitle: String {
@@ -177,14 +203,18 @@ private struct RingButton: View {
     let index: Int
     let count: Int
     let shown: Bool
+    /// Picked: it stays in place as the Ring goes, swelling as it fades.
+    let chosen: Bool
     let hovered: Bool
     let choose: (RingMenu.Item) -> Void
     let hover: (Bool) -> Void
 
     var body: some View {
         let angle: Double = Double(index) / Double(count) * 2 * Double.pi - Double.pi / 2
-        let radius: CGFloat = shown ? 98 : 30
+        let radius: CGFloat = shown || chosen ? 98 : 30
         let size: CGFloat = hovered ? 54 : 46
+        // Out in order round the ring; back in the other way round, quicker.
+        let delay = shown ? Double(index) * 0.015 : Double(count - 1 - index) * 0.012
         Button { choose(item) } label: {
             ZStack {
                 Circle()
@@ -198,9 +228,11 @@ private struct RingButton: View {
         }
         .buttonStyle(.plain)
         .onHover(perform: hover)
+        .scaleEffect(shown ? 1 : (chosen ? 1.35 : 0.5))
         .offset(x: CGFloat(cos(angle)) * radius, y: CGFloat(sin(angle)) * radius)
         .opacity(shown ? 1 : 0)
-        .animation(.spring(response: 0.32, dampingFraction: 0.72).delay(Double(index) * 0.015), value: shown)
+        .animation(shown ? .spring(response: 0.32, dampingFraction: 0.72).delay(delay)
+                         : .easeIn(duration: chosen ? 0.22 : 0.17).delay(chosen ? 0 : delay), value: shown)
         .animation(.spring(response: 0.25, dampingFraction: 0.7), value: hovered)
     }
 }
