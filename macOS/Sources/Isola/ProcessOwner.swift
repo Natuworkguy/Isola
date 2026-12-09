@@ -23,6 +23,15 @@ enum ProcessOwner {
         return bundle.hasPrefix("com.apple.WebKit") ? webKitHost() : nil
     }
 
+    /// True when BUNDLE and PID are a helper process rather than an app: one of WebKit's (com.apple.WebKit.GPU and
+    /// the rest), or a process with no app bundle of its own. A helper is never media in its own name.
+    static func isHelper(bundleID bundle: String, pid: pid_t?) -> Bool {
+        if bundle.hasPrefix("com.apple.WebKit") { return true }
+        if bundle.lowercased().hasSuffix(".helper") || bundle.contains(".helper.") { return true }
+        guard let pid, pid > 0, let process = NSRunningApplication(processIdentifier: pid) else { return false }
+        return !isApp(process)
+    }
+
     private static func responsibleApp(for pid: pid_t) -> String? {
         guard let responsible else { return nil }
         let owner = responsible(pid)

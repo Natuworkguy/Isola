@@ -181,8 +181,12 @@ final class MediaRemoteStream {
 
         let stamp = (number("timestampEpochMicros") ?? Date().timeIntervalSince1970 * 1_000_000) / 1_000_000
         let pid = (state["processIdentifier"] as? NSNumber).map { pid_t(truncatingIfNeeded: $0.intValue) }
+        // A helper that can't be put down to an app (com.apple.WebKit.GPU with no app to name) is never media of its
+        // own: nothing shows until macOS or Isola can say whose it is.
+        guard let appID = (state["parentApplicationBundleIdentifier"] as? String) ?? app(for: bundleID, pid: pid),
+              !ProcessOwner.isHelper(bundleID: appID, pid: nil) else { return nil }
         return MediaInfo(
-            bundleID: (state["parentApplicationBundleIdentifier"] as? String) ?? app(for: bundleID, pid: pid),
+            bundleID: appID,
             title: title,
             artist: (state["artist"] as? String) ?? "",
             isPlaying: (state["playing"] as? Bool) ?? false,
@@ -198,9 +202,10 @@ final class MediaRemoteStream {
 
     /// The app a report is for. A web page reports through WebKit's helper (com.apple.WebKit.GPU), and macOS names
     /// the app it plays for in a later report, if at all: name it from the first one, so the player keeps one name.
-    private func app(for bundle: String, pid: pid_t?) -> String {
+    private func app(for bundle: String, pid: pid_t?) -> String? {
         let key = "\(bundle)|\(pid ?? 0)"
         if owner.key != key { owner = (key, ProcessOwner.appBundleID(bundleID: bundle, pid: pid)) }
-        return owner.app ?? bundle
+        if let app = owner.app { return app }
+        return ProcessOwner.isHelper(bundleID: bundle, pid: pid) ? nil : bundle
     }
 }
