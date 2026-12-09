@@ -101,7 +101,8 @@ final class LockScreenOverlay {
 
     static func screenLocked() -> Bool {
         guard let session = CGSessionCopyCurrentDictionary() as? [String: Any] else { return false }
-        return (session["CGSSessionScreenIsLocked"] as? Bool) ?? ((session["CGSSessionScreenIsLocked"] as? Int) ?? 0) != 0
+        if let locked = session["CGSSessionScreenIsLocked"] as? Bool { return locked }
+        return ((session["CGSSessionScreenIsLocked"] as? Int) ?? 0) != 0
     }
 }
 
