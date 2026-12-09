@@ -24,6 +24,8 @@ public sealed record Banner(string Glyph, Color Tint, string Title, string Subti
     public BannerAction? SecondAction { get; init; }
     /// <summary>An alarm or timer going off: the icon shakes like a bell until the banner goes.</summary>
     public bool Ringing { get; init; }
+    /// <summary>From one of Isola's tools (the File Tray, the Basket): shown even with the Dynamic Island turned off.</summary>
+    public bool FromTool { get; init; }
     public bool Controller { get; init; }
     public bool SteamController { get; init; }
     /// <summary>Runs however the banner goes: a button, a click, its time running out, or another banner replacing it.</summary>
@@ -109,7 +111,7 @@ public sealed class LiveActivities : IMMNotificationClient
     {
         dispatcher.BeginInvoke(() =>
         {
-            if (!Settings.Current.LiveVolume || DateTime.Now < quietUntil) return;
+            if (!Settings.Current.IslandOn || !Settings.Current.LiveVolume || DateTime.Now < quietUntil) return;
             HideSystemOverlay();
             showHud(HudKind.Volume, data.MasterVolume, data.Muted);
         });

@@ -23,6 +23,13 @@ public sealed class Settings
     public static Settings Current { get; private set; } = Load();
     public static event Action? Changed;
 
+    // Features
+    /// <summary>
+    /// The Dynamic Island is one of Isola's features. Off, it stays out of sight: Ctrl+Alt+A or the tray icon still
+    /// opens it, and it shows for a moment when a tool or a ringing timer needs to say something.
+    /// </summary>
+    public bool IslandOn { get; set; } = true;
+
     // Opening
     public OpenWith OpenWith { get; set; } = OpenWith.Hover;
     /// <summary>Read from settings saved before there was a choice: off meant opening with a click.</summary>

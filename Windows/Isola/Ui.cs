@@ -32,6 +32,7 @@ static class Ui
     public const string OpenApp = "", Delete = "";
     public const string Home = "\uE80F", Clock = "\uE917", Calendar = "\uE787", Stopwatch = "\uE916", Tiles = "\uECA5";
     public const string Up = "\uE70E", Down = "\uE70D", Reset = "\uE72C", Edit = "\uE70F", Minus = "\uE738";
+    public const string Back = "\uE76B";
 
     public static Color Rgb(byte r, byte g, byte b, byte a = 255) => System.Windows.Media.Color.FromArgb(a, r, g, b);
     public static SolidColorBrush Brush(Color c) { var b = new SolidColorBrush(c); b.Freeze(); return b; }

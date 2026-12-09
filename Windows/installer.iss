@@ -2,8 +2,8 @@
 ;   ISCC.exe /DArch=x64 /DVersion=1.2.0 installer.iss
 ; It installs for the current user only, so no administrator prompt: Isola.exe goes in
 ; %LocalAppData%\Programs\Isola, with a Start menu shortcut and an uninstaller in Settings, Apps. Installing over a
-; running Isola closes it first, and it starts again at the end. Uninstalling keeps the settings and clipboard history
-; in %AppData%\Isola.
+; running Isola closes it first, and it starts again at the end. The last page also offers, ticked, to delete the
+; installer file once Setup closes. Uninstalling keeps the settings and clipboard history in %AppData%\Isola.
 
 #ifndef Arch
   #define Arch "x64"
@@ -49,6 +49,9 @@ Name: "{autodesktop}\Isola"; Filename: "{app}\Isola.exe"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\Isola.exe"; Description: "{cm:LaunchProgram,Isola}"; Flags: nowait postinstall
+; Ticked by default on the last page: once Setup has closed, removes the installer file it was run from. It retries for
+; up to half a minute, as the file stays locked until Setup has fully exited.
+Filename: "{cmd}"; Parameters: "/c for /l %i in (1,1,30) do @(ping -n 2 127.0.0.1 >nul & del /f /q ""{srcexe}"" 2>nul & if not exist ""{srcexe}"" exit)"; Description: "Delete the installer"; Flags: nowait postinstall runhidden skipifsilent
 
 [Code]
 procedure CloseIsola();

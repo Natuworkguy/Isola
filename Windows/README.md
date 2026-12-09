@@ -8,8 +8,12 @@
 <h1 align="center">Isola for Windows</h1>
 
 <p align="center">
-  A Dynamic Island for Windows 10 and 11: a capsule at the top of the screen that springs open into Dynamic Glass<br>
-  when you point at it. C# and WPF on .NET 8, written in code (no XAML).
+  A toolkit for Windows 10 and 11, with a Dynamic Island as one of its features: a capsule at the top of the screen<br>
+  that springs open into Dynamic Glass when you point at it. C# and WPF on .NET 8, written in code (no XAML).
+</p>
+
+<p align="center">
+  <sub>Isola's other name is <b>XNTK</b>: the ToolKit used by XN Software, plus some other fun gadgets.</sub>
 </p>
 
 <p align="center">
@@ -23,23 +27,30 @@
 Download `Isola-Windows-x64-Setup.exe` (or `-arm64`) from the repository's
 [Releases](https://github.com/Natuworkguy/Isola/releases), or build it yourself (below). It installs for you alone, so
 no administrator rights: Isola goes in `%LocalAppData%\Programs\Isola`, with a Start menu shortcut, and Settings, Apps
-uninstalls it. Installing a new version over a running Isola closes it and starts the new one. No .NET needed.
+uninstalls it. Installing a new version over a running Isola closes it and starts the new one. No .NET needed. The
+installer's last page offers, ticked, to delete the installer file once it closes.
 
 To run it without installing, `Isola-Windows-x64.zip` (or `-arm64`) holds the same single self-contained `Isola.exe`.
 
 Either way the island appears at the top of your main screen; Isola's icon sits in the notification area, with
-Settings and Quit. It starts with Windows unless you switch that off in Settings.
+Open the island, the Dynamic Island switch, Settings and Quit. It starts with Windows unless you switch that off in
+Settings.
 
 Windows SmartScreen may warn about an unsigned app the first time: choose More info, then Run anyway.
 
 ## Features
+
+The Dynamic Island is one of Isola's features, with its own switch in Settings, General and in the tray icon's menu.
+Turned off, the island stays out of sight: Ctrl+Alt+A or the tray icon still opens it, and it shows for a moment when
+the File Tray, the Basket or a ringing timer needs to tell you something. When the island shrinks or goes away, it
+melts back up into the top edge, as on the Mac.
 
 - **Home:** a row of live widgets, and a pencil that arranges them right in the island: drag them into a new order, or
   drag new ones up from the gallery. 24 widgets, from a clock, weather and network speed to a timer, Focus sessions,
   Keep Awake, the moon's phase and a colour picker, and separators, as many as you like, to split them into groups.
 - **Media:** every app Windows lists in its media controls (Spotify, browsers, Media Player, VLC and so on). Artwork,
   title, the source app, a seek bar you can drag, and controls. With several apps playing, the Media tab stacks a card
-  for each.
+  for each; click one and it grows into the big player, with a back button to the list.
 - **File Tray:** drop files on the island; drag them back out, open them, share them, zip them to Downloads, or
   convert images. `Isola.exe report.pdf` (or Open with) adds files from anywhere.
 - **Basket:** shake a file while dragging it and four drop targets pop up under the pointer: Tray, Share, Convert, Zip.
@@ -84,9 +95,14 @@ Windows SmartScreen may warn about an unsigned app the first time: choose More i
   island and takes on its colour, denser over bright windows so text stays clear, with a lens of light inside the
   edge, a bright rim and a highlight that follows the pointer.
 
+Settings has a search box (Ctrl+F) that finds each setting on any page and shows it there, ready to change.
+
 ## Differences from the Mac version
 
 - There is no notch, so the island floats at the top centre of the main screen.
+- The Mac's tools (Capture, Copy text, Dictation, the Ring, window snapping, calls and menu bar tidying) and its
+  welcome tour are not on Windows yet.
+- No lock screen cards: Windows shows its lock screen on a separate, secure desktop that apps cannot draw on.
 - No Calendar tab: Windows only shares calendar events with packaged Store apps.
 - Windows blurs behind whole windows only, so the blur comes from a window of its own kept just under the island and
   cut to its shape. Its very edge is a little less smooth than on the Mac, and where Windows will not blur at all the

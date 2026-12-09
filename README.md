@@ -22,22 +22,27 @@
 </p>
 
 <p align="center">
-  Isola puts a Dynamic Island at the top of your Mac or PC.<br>
-  Music, widgets, Live Activities, your files and your clipboard, one glance away.
+  Isola is a toolkit for your Mac or PC, and a Dynamic Island is one of its features.<br>
+  Capture, dictation, the Ring, your files and your clipboard, with music, widgets and Live Activities in an island
+  you can turn off.
+</p>
+
+<p align="center">
+  <sub>Isola's other name is <b>XNTK</b>: the ToolKit used by XN Software, plus some other fun gadgets.</sub>
 </p>
 
 <br>
 
 <table align="center">
   <tr>
-    <td align="center" width="33%"><b>Home</b><br><sub>25 live widgets you arrange right in the island</sub></td>
-    <td align="center" width="33%"><b>Live Activities</b><br><sub>Timers that ring, privacy dots, drives, downloads and more</sub></td>
-    <td align="center" width="33%"><b>Media</b><br><sub>Whatever is playing, with artwork and controls</sub></td>
+    <td align="center" width="33%"><b>Tools</b><br><sub>Capture, Copy text, Dictation, the Ring and window snapping</sub></td>
+    <td align="center" width="33%"><b>File Tray and Basket</b><br><sub>Drop files in, or shake one to zip, convert or share it</sub></td>
+    <td align="center" width="33%"><b>Clipboard</b><br><sub>Everything you copied, as cards you can search</sub></td>
   </tr>
   <tr>
-    <td align="center"><b>File Tray and Basket</b><br><sub>Drop files in, or shake one to zip, convert or share it</sub></td>
-    <td align="center"><b>Clipboard</b><br><sub>Everything you copied, as cards you can search</sub></td>
-    <td align="center"><b>Glass or black</b><br><sub>Floating or attached, notch or no notch</sub></td>
+    <td align="center"><b>Dynamic Island</b><br><sub>Optional: glass or black, notch or no notch, with 26 widgets</sub></td>
+    <td align="center"><b>Media</b><br><sub>Whatever is playing, with artwork and controls</sub></td>
+    <td align="center"><b>Live Activities</b><br><sub>Timers that ring, privacy dots, drives, downloads and more</sub></td>
   </tr>
 </table>
 
@@ -90,6 +95,12 @@ specific to it.
 
 ## Features
 
+Isola is a toolkit first, and the Dynamic Island is one of its features, with its own switch in Settings, General (and
+in the menu bar menu on a Mac, or the tray icon's menu on Windows). Turned off, the island stays out of sight:
+Control-Option-A (Ctrl+Alt+A on Windows), the Ring or the tray icon still opens it, and it shows for a moment when a
+tool or a ringing timer needs to tell you something. When the island shrinks or goes away, it melts back up into the
+notch or the top edge.
+
 - **Home:** a row of live widgets, and a pencil that arranges them right in the island. The widgets shrink with dashed
   outlines; drag them into a new order, or drag new ones up from the gallery. 26 widgets: clock, analog clock, world
   clock, now playing, weather, battery, system graphs, network speed, storage, uptime, next event, today, month,
@@ -98,7 +109,8 @@ specific to it.
 - **Media:** whatever macOS reports as now playing: Music, Spotify, podcasts, VLC, and videos in Safari, Chrome and
   other browsers. Artwork, the source app, a draggable seek bar and transport controls, and a card for each app when
   several play: every app making sound gets one, Music and Spotify with their track and their own controls, others by
-  name with a click that brings them forward. Pop it out into a floating player that stays on the desktop, on every
+  name with a click that brings them forward. Click a card and it grows into the big player, with a back button to the
+  list. Helper processes (a browser's GPU process, say) are never taken for a player. Pop it out into a floating player that stays on the desktop, on every
   Space; it grows a row for each other app playing. Turn on lyrics and the line being sung shows under the artist.
 - **TV and Cast:** the TV widget finds the Chromecasts, Google TVs, Android TVs, Nest speakers, Apple TVs and AirPlay
   TVs on your network. For a Cast TV it shows what is on (the app, and the title, artwork and progress when the app
@@ -130,8 +142,10 @@ specific to it.
 - **Live Activities from anything:** apps and scripts can start their own activity with a checklist that ticks off
   in place, a progress ring or a countdown, using `isola://activity` links. See
   [Live Activities from anything](#live-activities-from-anything).
-- **Lock screen:** while the Mac is locked, those Live Activities from apps and scripts show as notifications that
-  update in place, and unlocking clears them. One switch, in Settings or the menu bar menu, turns this off.
+- **Lock screen:** macOS hides the text of notifications while the Mac is locked, so Isola draws its own cards over the
+  lock screen for those Live Activities from apps and scripts, updating in place. Pick their look in Settings,
+  Notifications, with a preview: Island (a black pill under the clock), Glass, Minimal, Colour, or plain macOS
+  notifications. Unlocking clears them. One switch, in Settings or the menu bar menu, turns this off.
 - **File Tray:** drop files in, drag them back out, AirDrop or share them, zip them to Downloads, convert images,
   shrink them to send, combine PDFs and images into one PDF, or copy the text in an image. It takes Mail messages and
   pictures from web pages too. Watched folders (Downloads, say) put their new files in it by themselves.
@@ -160,9 +174,10 @@ specific to it.
 - **Notifications from anything:** apps and scripts can show a short banner with an `isola://notify` link. See
   [Notifications](#notifications).
 
-Everything is configurable under the menu bar icon, Settings: a sidebar you can search, and a live preview of the
-island that follows the size, style and material as you change them. A welcome tour shows
-the way the first time, and Isola says when a newer version is out. Opening Isola again from Applications, Launchpad or
+Everything is configurable under the menu bar icon, Settings: a search that finds each setting on any page and takes
+you to it, and a live preview of the island that follows the size, style and material as you change them. A welcome
+tour shows the way the first time (its keys press down as you press yours, and its last page offers to move the
+installer to the Trash), and Isola says when a newer version is out. Opening Isola again from Applications, Launchpad or
 Spotlight opens Settings too. While Settings or the welcome tour is open, Isola is in the Dock, Command-Tab and
 Mission Control like any app, with its own menu bar. On a Mac with Screen Time limits, that window is where
 macOS asks for more time, and opening it once puts Isola in Screen Time's list of apps, so it can be Always Allowed.

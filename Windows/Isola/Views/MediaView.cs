@@ -4,12 +4,16 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using Isola.Services;
 
 namespace Isola.Views;
 
-/// <summary>The Media tab: one big player, or a card for each app when several are playing.</summary>
+/// <summary>
+/// The Media tab: one big player, or a card for each app when several are playing. Clicking a card grows it into the
+/// big player, with a back button to the list.
+/// </summary>
 sealed class MediaView : ITabView
 {
     readonly MediaService media;
@@ -17,6 +21,11 @@ sealed class MediaView : ITabView
     readonly DispatcherTimer clock = new() { Interval = TimeSpan.FromMilliseconds(500) };
     string layoutKey = "";
     Action? tick;
+    /// <summary>The player grown out of the list, and where its card was, as a fraction of the tab.</summary>
+    string? focusedId;
+    Point focusedFrom = new(0.5, 0.5);
+
+    enum Move { None, Grow, Back }
 
     public FrameworkElement Root => root;
 
@@ -31,19 +40,124 @@ sealed class MediaView : ITabView
     public void Shown() { Rebuild(true); clock.Start(); }
     public void Hidden() => clock.Stop();
 
-    void Rebuild(bool force)
+    void Rebuild(bool force, Move move = Move.None)
     {
         var players = media.Players;
+        // Back to the list once the grown player stops, or is the only one left.
+        if (focusedId is not null && (players.Count < 2 || players.All(p => p.Id != focusedId)))
+        {
+            focusedId = null;
+            if (move == Move.None && root.Children.Count > 0) move = Move.Back;
+        }
         // Rebuild only when what is shown changes; positions update on the clock.
-        var key = string.Join("\n", players.Select(p => $"{p.Id}|{p.Title}|{p.Artist}|{p.IsPlaying}|{p.Artwork?.GetHashCode()}"));
+        var key = focusedId + "\n" + string.Join("\n", players.Select(p => $"{p.Id}|{p.Title}|{p.Artist}|{p.IsPlaying}|{p.Artwork?.GetHashCode()}"));
         if (!force && key == layoutKey) return;
         layoutKey = key;
-        root.Children.Clear();
         tick = null;
-        if (players.Count == 0) root.Children.Add(Empty());
-        else if (players.Count == 1) root.Children.Add(Hero(players[0]));
-        else root.Children.Add(Stack());
+        FrameworkElement next =
+            players.Count == 0 ? Empty()
+            : players.Count == 1 ? Hero(players[0], 132)
+            : focusedId is not null ? Focused(players.First(p => p.Id == focusedId), players.Count)
+            : Stack();
+        Present(next, move);
         tick?.Invoke();
+    }
+
+    /// <summary>
+    /// Puts NEXT in place of what is shown. Growing, it swells out of the card that was clicked as the list sinks back;
+    /// going back, it shrinks into that card's place as the list comes forward again.
+    /// </summary>
+    void Present(FrameworkElement next, Move move)
+    {
+        var old = root.Children.OfType<FrameworkElement>().ToList();
+        root.Children.Add(next);
+        if (move == Move.None || old.Count == 0)
+        {
+            foreach (var o in old) root.Children.Remove(o);
+            return;
+        }
+        var growing = move == Move.Grow;
+        var spring = new BackEase { Amplitude = 0.18, EasingMode = EasingMode.EaseOut };
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        foreach (var o in old)
+        {
+            o.IsHitTestVisible = false;
+            o.RenderTransformOrigin = growing ? new Point(0.5, 0.5) : focusedFrom;
+            var shrink = new ScaleTransform(1, 1);
+            o.RenderTransform = shrink;
+            var ms = TimeSpan.FromMilliseconds(growing ? 260 : 300);
+            shrink.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(growing ? 0.94 : 0.6, ms) { EasingFunction = ease });
+            shrink.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(growing ? 0.94 : 0.4, ms) { EasingFunction = ease });
+            var fade = new DoubleAnimation(0, TimeSpan.FromMilliseconds(growing ? 200 : 240));
+            fade.Completed += (_, _) => root.Children.Remove(o);
+            o.BeginAnimation(UIElement.OpacityProperty, fade);
+        }
+        next.RenderTransformOrigin = growing ? focusedFrom : new Point(0.5, 0.5);
+        var grow = new ScaleTransform(growing ? 0.55 : 0.94, growing ? 0.35 : 0.94);
+        next.RenderTransform = grow;
+        var length = TimeSpan.FromMilliseconds(growing ? 480 : 400);
+        grow.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(1, length) { EasingFunction = spring });
+        grow.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(1, length) { EasingFunction = spring });
+        next.Opacity = 0;
+        next.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(260))
+        {
+            BeginTime = TimeSpan.FromMilliseconds(growing ? 60 : 80),
+        });
+    }
+
+    /// <summary>Grows the player on CARD out of the list.</summary>
+    void Open(NowPlayer p, FrameworkElement card)
+    {
+        if (root.ActualWidth > 0 && root.ActualHeight > 0)
+        {
+            var middle = card.TranslatePoint(new Point(card.ActualWidth / 2, card.ActualHeight / 2), root);
+            focusedFrom = new Point(Math.Clamp(middle.X / root.ActualWidth, 0, 1), Math.Clamp(middle.Y / root.ActualHeight, 0, 1));
+        }
+        focusedId = p.Id;
+        Rebuild(true, Move.Grow);
+    }
+
+    void Close()
+    {
+        if (focusedId is null) return;
+        focusedId = null;
+        Rebuild(true, Move.Back);
+    }
+
+    /// <summary>A player grown out of the list: the big player, under a back button that slides in from the left.</summary>
+    FrameworkElement Focused(NowPlayer p, int count)
+    {
+        var grid = new Grid();
+        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+
+        var label = new StackPanel { Orientation = Orientation.Horizontal };
+        label.Children.Add(Ui.Glyph(Ui.Back, 10, Ui.White(0.85)));
+        var all = Ui.Label($"All {count}", 12, FontWeights.SemiBold, 0.85);
+        all.Margin = new Thickness(6, 0, 0, 0);
+        label.Children.Add(all);
+        var back = Ui.Capsule(new Border
+        {
+            Child = label, Background = Ui.White(0.1), Padding = new Thickness(10, 5, 12, 5), Cursor = Cursors.Hand,
+            HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 10), ToolTip = "Back to all players",
+        });
+        Ui.Hover(back, Ui.White(0.1), Ui.White(0.17));
+        back.MouseLeftButtonUp += (_, e) => { e.Handled = true; Close(); };
+        var slide = new TranslateTransform(-24, 0);
+        back.RenderTransform = slide;
+        back.Opacity = 0;
+        var arrive = TimeSpan.FromMilliseconds(180);
+        slide.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(0, TimeSpan.FromMilliseconds(420))
+        {
+            BeginTime = arrive, EasingFunction = new BackEase { Amplitude = 0.3, EasingMode = EasingMode.EaseOut },
+        });
+        back.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(260)) { BeginTime = arrive });
+        grid.Children.Add(back);
+
+        var hero = Hero(p, 112);
+        Grid.SetRow(hero, 1);
+        grid.Children.Add(hero);
+        return grid;
     }
 
     static FrameworkElement Empty()
@@ -60,13 +174,13 @@ sealed class MediaView : ITabView
         return stack;
     }
 
-    FrameworkElement Hero(NowPlayer p)
+    FrameworkElement Hero(NowPlayer p, double artSize)
     {
         var row = new Grid { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Stretch };
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(300) });
 
-        var art = Ui.Artwork(p.Artwork, 132, 20);
+        var art = Ui.Artwork(p.Artwork, artSize, Math.Round(artSize * 0.15));
         art.Effect = Ui.Glow(p.Tint, 30, 0.55);
         art.VerticalAlignment = VerticalAlignment.Center;
         art.Margin = new Thickness(0, 0, 24, 0);
@@ -172,6 +286,10 @@ sealed class MediaView : ITabView
             ClipToBounds = true,
         };
         Ui.Hover(card, Ui.White(0.07), Ui.White(0.11));
+        // The buttons handle their own clicks; anywhere else on the card grows it.
+        card.Cursor = Cursors.Hand;
+        card.ToolTip = "Show this player";
+        card.MouseLeftButtonUp += (_, e) => { e.Handled = true; Open(p, card); };
         shell.Children.Add(card);
         shell.Children.Add(progress);
         progress.Margin = new Thickness(12, 0, 12, 9);

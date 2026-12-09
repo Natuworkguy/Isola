@@ -99,6 +99,18 @@ sealed class IslandWindow : Window
     TimeSpan lastFrame;
     bool animating;
 
+    // The melt, as on the Mac: shrinking or going away, the island sags, a drop hangs from its middle, and it all draws
+    // back up into the top edge. MELT CLOCK and HIDE CLOCK are seconds into each, or -1 when not running; GONE is how
+    // far the island has drawn up out of sight, 0 to 1.
+    const double MeltLength = 0.74;
+    static readonly KeySpline DrawUp = Frozen(new KeySpline(0.55, 0, 0.75, 0.3));
+    readonly ScaleTransform meltScale = new();
+    readonly TranslateTransform slide = new();
+    readonly Path drop = new() { Fill = Brushes.Black, IsHitTestVisible = false, Opacity = 0 };
+    readonly Spring comeBack = new(0);
+    double meltClock = -1, hideClock = -1, gone;
+    bool shapeHidden, arrived;
+
     public Action<IntPtr, IntPtr>? DeviceChanged;
 
     public IslandWindow(MediaService media, FileTray tray, ClipboardService clipboard, SystemStats stats)
@@ -155,6 +167,8 @@ sealed class IslandWindow : Window
         expanded.RenderTransformOrigin = new Point(0.5, 0);
         expanded.RenderTransform = expandedScale;
         canvas.Children.Add(island);
+        canvas.Children.Add(drop);
+        canvas.RenderTransform = new TransformGroup { Children = { meltScale, slide } };
         // Light catching the edge from the top left, and a fainter reflection of it at the bottom right.
         rim.Stroke = new LinearGradientBrush(new GradientStopCollection
         {
@@ -226,7 +240,7 @@ sealed class IslandWindow : Window
             if (banner is not null) DismissBanner();
             else if (Activities.PeekId is not null) Activities.DismissPeek();
             else if (Activities.Compact(media.Primary?.IsPlaying == true) is { Steps.Count: > 0 } activity) Activities.Peek(activity.Id, 8);
-            else if (Settings.Current.OpenWith == OpenWith.Click || Settings.Current.ClickOpens) Expand();
+            else if (Settings.Current.IslandOn && (Settings.Current.OpenWith == OpenWith.Click || Settings.Current.ClickOpens)) Expand();
         };
         // Vertical swipes on a touchpad arrive as the mouse wheel. Inside the open island they only count on its top
         // edge, so lists and rows still scroll.
@@ -299,8 +313,7 @@ sealed class IslandWindow : Window
     /// At launch the island waits above the top edge of the screen, then slides down into place.
     void SlideIn()
     {
-        var slide = new TranslateTransform(0, -(h.Value + top.Value + Pad));
-        canvas.RenderTransform = slide;
+        slide.Y = -(h.Value + top.Value + Pad);
         var down = new DoubleAnimation(0, TimeSpan.FromMilliseconds(650))
         {
             BeginTime = TimeSpan.FromMilliseconds(300),
@@ -312,6 +325,7 @@ sealed class IslandWindow : Window
         down.Completed += (_, _) =>
         {
             CompositionTarget.Rendering -= follow;
+            arrived = true;
             UpdateBackdrop();
         };
         slide.BeginAnimation(TranslateTransform.YProperty, down);
@@ -353,6 +367,14 @@ sealed class IslandWindow : Window
         }
     }
 
+    /// <summary>Opened from the tray icon's menu: it stays open until the pointer has visited it, as with the shortcut.</summary>
+    public void OpenFromMenu()
+    {
+        if (open || Settings.Current.ActivitiesOnly) return;
+        heldOpen = true;
+        Expand();
+    }
+
     void ToggleFromKeyboard()
     {
         if (Settings.Current.ActivitiesOnly) return;
@@ -388,6 +410,7 @@ sealed class IslandWindow : Window
         var player = media.Primary;
         if (!open)
         {
+            if (!Settings.Current.IslandOn) return false;
             if (vertical && swipeY < -60) { swipeFired = true; Expand(); return true; }
             if (!vertical && Math.Abs(swipeX) >= 120 && player?.IsPlaying == true)
             {
@@ -459,7 +482,7 @@ sealed class IslandWindow : Window
         heldOpen = false;
         leaveTimer.Stop();
         if (Settings.Current.HideWhenIdle) Refresh();
-        if (open || banner is not null || Settings.Current.OpenWith != OpenWith.Hover) return;
+        if (open || banner is not null || Settings.Current.OpenWith != OpenWith.Hover || !Settings.Current.IslandOn) return;
         hoverTimer.Interval = TimeSpan.FromSeconds(Math.Clamp(Settings.Current.HoverDelay, 0, 2));
         hoverTimer.Start();
     }
@@ -474,7 +497,7 @@ sealed class IslandWindow : Window
     {
         UpdateClickThrough();
         var s = Settings.Current;
-        if (s.OpenWith == OpenWith.Click || !IsVisible)
+        if (s.OpenWith == OpenWith.Click || !IsVisible || !s.IslandOn && !open)
         {
             pointerNear = false;
             return;
@@ -513,7 +536,7 @@ sealed class IslandWindow : Window
     {
         var s = Settings.Current;
         var through = !open && banner is null && Activities.PeekId is null
-            && (s.OpenWith != OpenWith.Click && !s.ClickOpens || s.ActivitiesOnly && Activities.Compact(false) is null);
+            && (s.OpenWith != OpenWith.Click && !s.ClickOpens || s.ActivitiesOnly && Activities.Compact(false) is null || !s.IslandOn);
         if (through == clickThrough) return;
         var hwnd = new WindowInteropHelper(this).Handle;
         if (hwnd == IntPtr.Zero) return;
@@ -526,7 +549,7 @@ sealed class IslandWindow : Window
     /// <summary>Set to open by scrolling: the wheel turned either way, or a swipe, near the closed island opens it.</summary>
     void WheelTurned(int delta)
     {
-        if (open || Settings.Current.OpenWith != OpenWith.Scroll || !(pointerNear || island.IsMouseOver)) return;
+        if (open || Settings.Current.OpenWith != OpenWith.Scroll || !Settings.Current.IslandOn || !(pointerNear || island.IsMouseOver)) return;
         if (DateTime.UtcNow - lastScrollToOpen > TimeSpan.FromMilliseconds(350)) scrollToOpen = 0;
         lastScrollToOpen = DateTime.UtcNow;
         scrollToOpen += delta;
@@ -620,7 +643,7 @@ sealed class IslandWindow : Window
         if (!e.Data.GetDataPresent(DataFormats.FileDrop)) return;
         dragInside = true;
         e.Effects = DragDropEffects.Copy;
-        if (!open && Settings.Current.ExpandOnFileDrag && Settings.Current.TabTray)
+        if (!open && Settings.Current.IslandOn && Settings.Current.ExpandOnFileDrag && Settings.Current.TabTray)
         {
             SelectTab(IslandTab.Tray, false);
             Expand();
@@ -632,14 +655,19 @@ sealed class IslandWindow : Window
         dragInside = false;
         if (e.Handled || e.Data.GetData(DataFormats.FileDrop) is not string[] files) return;
         tray.Add(files);
-        if (!open) ShowBanner(new Banner(Ui.Download, Ui.Blue, "Added to the tray",
+        if (!open) ShowToolBanner(new Banner(Ui.Download, Ui.Blue, "Added to the tray",
             files.Length == 1 ? System.IO.Path.GetFileName(files[0]) : $"{files.Length} files"), 3);
     }
 
     // MARK: Banners and the HUD
 
+    /// <summary>
+    /// Shows a banner. With the Dynamic Island turned off, only a tool's banners and ringing timers come through; the
+    /// rest are left out.
+    /// </summary>
     public void ShowBanner(Banner b, double seconds)
     {
+        if (!Settings.Current.IslandOn && !b.FromTool && !b.Ringing) return;
         if (banner is { } old && old.Id != b.Id) old.OnDismiss?.Invoke();
         banner = b;
         bannerView.Show(b, DismissBanner);
@@ -648,6 +676,9 @@ sealed class IslandWindow : Window
         bannerTimer.Start();
         Refresh();
     }
+
+    /// <summary>A banner from one of Isola's tools, which shows even with the Dynamic Island turned off.</summary>
+    public void ShowToolBanner(Banner b, double seconds) => ShowBanner(b with { FromTool = true }, seconds);
 
     void DismissBanner()
     {
@@ -659,6 +690,7 @@ sealed class IslandWindow : Window
 
     public void ShowHud(HudKind kind, double level, bool muted)
     {
+        if (!Settings.Current.IslandOn) return;
         hudView.Show(kind, level, muted);
         hudShown = true;
         hudTimer.Stop();
@@ -673,6 +705,7 @@ sealed class IslandWindow : Window
     Mode Current =>
         open ? Mode.Open
         : banner is not null ? Mode.Banner
+        : !Settings.Current.IslandOn ? Mode.Idle
         : Activities.Peeked is not null ? Mode.Card
         : hudShown ? Mode.Hud
         : Activities.Compact(media.Primary?.IsPlaying == true) is not null ? Mode.Activity
@@ -699,6 +732,7 @@ sealed class IslandWindow : Window
             default: (width, height, bottom) = (Math.Clamp(Settings.Current.IdleWidth, 80, 260), Math.Clamp(Settings.Current.IdleHeight, 20, 44), 14); break;
         }
         var collapsedShape = mode is Mode.Idle or Mode.Playing or Mode.Activity or Mode.Hud;
+        var shrank = width < w.Target - 1 || height < h.Target - 1;
         w.Target = width;
         h.Target = height;
         top.Target = floating ? Math.Clamp(Settings.Current.TopGap, 0, 12) : 0;
@@ -735,9 +769,22 @@ sealed class IslandWindow : Window
         glow.IsHitTestVisible = false;
 
         var hidden = mode == Mode.Idle
-            && (Settings.Current.ActivitiesOnly || Settings.Current.HideWhenIdle && !island.IsMouseOver);
+            && (Settings.Current.ActivitiesOnly || !Settings.Current.IslandOn || Settings.Current.HideWhenIdle && !island.IsMouseOver);
         island.Opacity = 1;
-        canvas.Opacity = hidden ? 0.02 : 1;
+        // Shrinking or going away (but not opening), the island melts, and going away it draws up into the top edge.
+        if (arrived && mode != Mode.Open && (shrank || hidden && !shapeHidden)) meltClock = 0;
+        if (hidden != shapeHidden)
+        {
+            shapeHidden = hidden;
+            if (hidden) hideClock = 0;
+            else
+            {
+                hideClock = -1;
+                comeBack.Value = gone;
+                comeBack.Velocity = 0;
+                comeBack.Target = 0;
+            }
+        }
         UpdateBackdrop();
         StartAnimating();
     }
@@ -786,11 +833,13 @@ sealed class IslandWindow : Window
             return;
         }
         var toDevice = source.CompositionTarget.TransformToDevice;
+        // The corner comes through the melt's scale; the size and corners follow it too, so the blur stays under it.
         var corner = island.PointToScreen(new Point(0, 0));
+        double sx = meltScale.ScaleX, sy = meltScale.ScaleY;
         backdrop.Cover(new WindowInteropHelper(this).Handle,
             (int)Math.Round(corner.X), (int)Math.Round(corner.Y),
-            (int)Math.Round(w.Value * toDevice.M11), (int)Math.Round(h.Value * toDevice.M22),
-            rt.Value * toDevice.M11, rb.Value * toDevice.M11);
+            (int)Math.Round(w.Value * sx * toDevice.M11), (int)Math.Round(h.Value * sy * toDevice.M22),
+            rt.Value * sx * toDevice.M11, rb.Value * sx * toDevice.M11);
     }
 
     /// <summary>
@@ -876,6 +925,7 @@ sealed class IslandWindow : Window
         var moving = false;
         foreach (var s in new[] { w, h, top, rt, rb }) moving |= s.Step(dt, 0.5, 0.8);
         moving |= glassAmount.Step(dt, 0.3, 1);
+        moving |= StepMelt(dt);
         ApplyShape();
         if (!moving)
         {
@@ -888,11 +938,94 @@ sealed class IslandWindow : Window
     {
         Refresh();
         foreach (var s in new[] { w, h, top, rt, rb, glassAmount }) s.Snap();
+        meltClock = hideClock = -1;
+        gone = shapeHidden ? 1 : 0;
         ApplyShape();
+    }
+
+    /// <summary>Moves the melt and the drawing up on by DT seconds. True while either is still running.</summary>
+    bool StepMelt(double dt)
+    {
+        var moving = false;
+        if (meltClock >= 0)
+        {
+            meltClock += dt;
+            if (meltClock >= MeltLength) meltClock = -1;
+            else moving = true;
+        }
+        if (hideClock >= 0)
+        {
+            // Going away: a moment's melt first, then it draws up into the top edge, slowly and then quickly.
+            hideClock += dt;
+            var u = Math.Clamp((hideClock - 0.14) / 0.42, 0, 1);
+            // From wherever it was, if it was still coming back.
+            gone = Math.Max(gone, DrawUp.GetSplineProgress(u));
+            if (u >= 1) hideClock = -1;
+            else moving = true;
+        }
+        else if (!shapeHidden && gone != 0)
+        {
+            // Coming back, it springs down out of the top edge.
+            moving |= comeBack.Step(dt, 0.45, 0.8);
+            gone = comeBack.Value;
+        }
+        return moving;
+    }
+
+    /// <summary>The melt at T seconds in (as on the Mac): how far the island stretches down and narrows, and how long its drop is.</summary>
+    static (double Sag, double Squeeze, double Drip) MeltAt(double t)
+    {
+        if (t < 0) return (1, 1, 0);
+        static double Ease(double u) => u * u * (3 - 2 * u);
+        static double Lerp(double a, double b, double u) => a + (b - a) * u;
+        // Settling like a spring: a small overshoot, then rest.
+        static double Settle(double from, double to, double u) => to + (from - to) * Math.Exp(-5 * u) * Math.Cos(7 * u);
+        double Track(double first, double second) =>
+            t < 0.16 ? Lerp(1, first, Ease(t / 0.16))
+            : t < 0.36 ? Lerp(first, second, Ease((t - 0.16) / 0.2))
+            : Settle(second, 1, Math.Min((t - 0.36) / 0.38, 1));
+        var drip = t < 0.22 ? Lerp(0, 16, Ease(t / 0.22)) : t < 0.42 ? Lerp(16, 0, Ease((t - 0.22) / 0.2)) : 0;
+        return (Track(1.08, 0.9), Track(0.95, 1.02), drip);
+    }
+
+    /// <summary>A drop hanging from the island's bottom edge: wide where it joins, round at the end.</summary>
+    static Geometry Droplet(double x, double y, double width, double height)
+    {
+        var cx = x + width / 2;
+        var r = Math.Min(width * 0.3, height / 2);
+        var g = new StreamGeometry();
+        using (var c = g.Open())
+        {
+            c.BeginFigure(new Point(x, y), true, true);
+            c.QuadraticBezierTo(new Point(cx - r * 0.7, y), new Point(cx - r, y + height - r), true, true);
+            c.QuadraticBezierTo(new Point(cx - r, y + height), new Point(cx, y + height), true, true);
+            c.QuadraticBezierTo(new Point(cx + r, y + height), new Point(cx + r, y + height - r), true, true);
+            c.QuadraticBezierTo(new Point(cx + r * 0.7, y), new Point(x + width, y), true, true);
+        }
+        g.Freeze();
+        return g;
+    }
+
+    static T Frozen<T>(T f) where T : Freezable
+    {
+        f.Freeze();
+        return f;
     }
 
     void ApplyShape()
     {
+        // The melt and the drawing up scale everything about the middle of the island's top edge. Once it has gone,
+        // it goes back to full size, unseen, so the pointer can still find it there.
+        var (sag, squeeze, drip) = MeltAt(meltClock);
+        var drawnUp = shapeHidden && hideClock < 0;
+        meltScale.CenterX = Width / 2;
+        meltScale.CenterY = top.Value;
+        meltScale.ScaleX = drawnUp ? 1 : squeeze * (1 - 0.45 * gone);
+        meltScale.ScaleY = drawnUp ? 1 : sag * (1 - 0.96 * gone);
+        canvas.Opacity = Math.Clamp(1 - 0.98 * gone, 0.02, 1);
+        drop.Opacity = drip > 0.5 ? 1 - 0.4 * Math.Clamp(glassAmount.Value, 0, 1) : 0;
+        if (drip > 0.5) drop.Data = Droplet(Width / 2 - 11, top.Value + h.Value - 0.5, 22, drip);
+
         var x = (Width - w.Value) / 2;
         Canvas.SetLeft(island, x);
         Canvas.SetTop(island, top.Value);

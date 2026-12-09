@@ -45,7 +45,7 @@ static class Hub
         shake.Released += () => basket.Released();
         shake.Start();
 
-        trayIcon = new TrayIcon(OpenSettings, Quit);
+        trayIcon = new TrayIcon(OpenSettings, Quit, () => Island.OpenFromMenu());
         await Media.StartAsync();
         ControllerRumble.Shared.Start();
     }
@@ -73,7 +73,7 @@ static class Hub
         var files = paths.Where(p => File.Exists(p) || Directory.Exists(p)).ToArray();
         if (files.Length == 0) return;
         Tray.Add(files);
-        Island.ShowBanner(new Banner(Ui.Download, Ui.Blue, "Added to the tray",
+        Island.ShowToolBanner(new Banner(Ui.Download, Ui.Blue, "Added to the tray",
             files.Length == 1 ? Path.GetFileName(files[0]) : $"{files.Length} files"), 3);
     }
 
@@ -95,7 +95,7 @@ static class Hub
         {
             case BasketWindow.Target.Tray:
                 Tray.Add(files);
-                Island.ShowBanner(new Banner(Ui.Download, Ui.Blue, "Added to the tray", count), 3);
+                Island.ShowToolBanner(new Banner(Ui.Download, Ui.Blue, "Added to the tray", count), 3);
                 break;
             case BasketWindow.Target.Share:
                 FileActions.Share(Island, files);
@@ -103,18 +103,18 @@ static class Hub
             case BasketWindow.Target.Convert:
                 if (!files.Any(FileActions.IsImage))
                 {
-                    Island.ShowBanner(new Banner(Ui.Warning, Ui.Orange, "Nothing to convert", "Only images can be converted"), 3);
+                    Island.ShowToolBanner(new Banner(Ui.Warning, Ui.Orange, "Nothing to convert", "Only images can be converted"), 3);
                     return;
                 }
                 FileActions.ConvertImages(files, made =>
                 {
                     if (made.Count == 0)
                     {
-                        Island.ShowBanner(new Banner(Ui.Warning, Ui.Orange, $"Could not convert {count}", "Windows could not read the image"), 4);
+                        Island.ShowToolBanner(new Banner(Ui.Warning, Ui.Orange, $"Could not convert {count}", "Windows could not read the image"), 4);
                         return;
                     }
                     Tray.Add(made);
-                    Island.ShowBanner(new Banner(Ui.Sync, Ui.Purple,
+                    Island.ShowToolBanner(new Banner(Ui.Sync, Ui.Purple,
                         made.Count == 1 ? $"Converted {Path.GetFileName(made[0])}" : $"Converted {made.Count} images",
                         "Saved to Downloads and added to the tray"), 4);
                 });
@@ -130,10 +130,10 @@ static class Hub
         var archive = await FileActions.Zip(files);
         if (archive is null)
         {
-            Island.ShowBanner(new Banner(Ui.Warning, Ui.Red, "Could not zip", count), 4);
+            Island.ShowToolBanner(new Banner(Ui.Warning, Ui.Red, "Could not zip", count), 4);
             return;
         }
         FileActions.Reveal(archive);
-        Island.ShowBanner(new Banner(Ui.Package, Ui.Rgb(172, 142, 104), $"Zipped {count}", Path.GetFileName(archive)), 4);
+        Island.ShowToolBanner(new Banner(Ui.Package, Ui.Rgb(172, 142, 104), $"Zipped {count}", Path.GetFileName(archive)), 4);
     }
 }

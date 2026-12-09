@@ -16,7 +16,8 @@ namespace Isola;
 
 /// <summary>
 /// Isola's settings, laid out like the Mac version: General, Display and Island along a toolbar, and grouped sections of
-/// rows (a label on the left, its control on the right). Every change is saved at once.
+/// rows (a label on the left, its control on the right). Every change is saved at once. The search box under the
+/// toolbar finds the settings themselves, from every page, and shows them ready to change.
 /// </summary>
 sealed class SettingsWindow : Window
 {
@@ -32,6 +33,12 @@ sealed class SettingsWindow : Window
     readonly List<(Border button, TextBlock icon, TextBlock label)> tabs = new();
     StackPanel list = new();
     int current = -1;
+    readonly TextBox search = new();
+    /// <summary>What the search box holds, trimmed; empty shows the current page.</summary>
+    string query = "";
+    /// <summary>While searching: the page being looked through, and how many settings were found.</summary>
+    string pageName = "";
+    int found;
 
     public SettingsWindow()
     {
@@ -53,9 +60,12 @@ sealed class SettingsWindow : Window
                     System.Windows.Media.Imaging.BitmapCacheOption.OnLoad);
 
         var root = new DockPanel();
+        var top = new StackPanel();
+        top.Children.Add(toolbar);
+        top.Children.Add(SearchBox());
         var bar = new Border
         {
-            Child = toolbar, Padding = new Thickness(0, 10, 0, 10), BorderBrush = Ui.White(0.08),
+            Child = top, Padding = new Thickness(0, 10, 0, 12), BorderBrush = Ui.White(0.08),
             BorderThickness = new Thickness(0, 0, 0, 1), Background = Ui.Brush(Ui.Rgb(36, 36, 39)),
         };
         DockPanel.SetDock(bar, Dock.Top);
@@ -69,6 +79,89 @@ sealed class SettingsWindow : Window
         Show(0);
 
         SourceInitialized += (_, _) => DarkTitleBar();
+        // Ctrl+F goes to the search box, as in most apps.
+        PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key == Key.F && Keyboard.Modifiers == ModifierKeys.Control)
+            {
+                search.Focus();
+                search.SelectAll();
+                e.Handled = true;
+            }
+        };
+    }
+
+    // MARK: Search
+
+    FrameworkElement SearchBox()
+    {
+        search.Background = Brushes.Transparent;
+        search.Foreground = Brushes.White;
+        search.CaretBrush = Brushes.White;
+        search.BorderThickness = new Thickness(0);
+        search.FontSize = 13;
+        search.Padding = new Thickness(0);
+        search.VerticalContentAlignment = VerticalAlignment.Center;
+        search.Margin = new Thickness(30, 0, 10, 0);
+        var placeholder = new TextBlock
+        {
+            Text = "Search settings", FontSize = 13, Foreground = Ui.White(0.4), IsHitTestVisible = false,
+            VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(32, 0, 10, 0),
+        };
+        var icon = Ui.Glyph(Ui.Search, 12, Ui.White(0.5));
+        icon.HorizontalAlignment = HorizontalAlignment.Left;
+        icon.Margin = new Thickness(11, 0, 0, 0);
+        icon.IsHitTestVisible = false;
+        var grid = new Grid();
+        grid.Children.Add(icon);
+        grid.Children.Add(placeholder);
+        grid.Children.Add(search);
+        var box = new Border
+        {
+            Child = grid, Width = 320, Height = 30, Margin = new Thickness(0, 10, 0, 0), CornerRadius = new CornerRadius(8),
+            Background = Ui.White(0.08), BorderBrush = Ui.White(0.1), BorderThickness = new Thickness(1),
+            HorizontalAlignment = HorizontalAlignment.Center, Cursor = Cursors.IBeam,
+        };
+        box.MouseLeftButtonUp += (_, _) => search.Focus();
+        search.GotKeyboardFocus += (_, _) => box.BorderBrush = Ui.Brush(Accent);
+        search.LostKeyboardFocus += (_, _) => box.BorderBrush = Ui.White(0.1);
+        search.TextChanged += (_, _) =>
+        {
+            placeholder.Visibility = search.Text.Length == 0 ? Visibility.Visible : Visibility.Hidden;
+            var next = search.Text.Trim();
+            if (next == query) return;
+            query = next;
+            Render();
+        };
+        search.PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key != Key.Escape || search.Text.Length == 0) return;
+            search.Text = "";
+            e.Handled = true;
+        };
+        return box;
+    }
+
+    /// <summary>True when every word of the search is somewhere in TEXT.</summary>
+    bool Matches(string text) =>
+        query.Split(' ', StringSplitOptions.RemoveEmptyEntries).All(word => text.Contains(word, StringComparison.CurrentCultureIgnoreCase));
+
+    /// <summary>All the words a row shows: its label, its value, its buttons.</summary>
+    static string TextOf(DependencyObject element)
+    {
+        var words = new List<string>();
+        void Walk(DependencyObject e)
+        {
+            switch (e)
+            {
+                case TextBlock t: words.Add(t.Text); break;
+                case ContentControl { Content: string s }: words.Add(s); break;
+            }
+            foreach (var child in LogicalTreeHelper.GetChildren(e))
+                if (child is DependencyObject d) Walk(d);
+        }
+        Walk(element);
+        return string.Join(" ", words);
     }
 
     // MARK: Toolbar
@@ -95,21 +188,51 @@ sealed class SettingsWindow : Window
 
     void Show(int index)
     {
-        if (index == current) return;
+        if (index == current && query.Length == 0) return;
         current = index;
+        // A page picked while searching ends the search.
+        if (query.Length > 0)
+        {
+            query = "";
+            search.Text = "";
+        }
+        Render();
+    }
+
+    /// <summary>Lays out the current page, or, while searching, the settings that match from every page.</summary>
+    void Render()
+    {
         for (var i = 0; i < tabs.Count; i++)
         {
-            var on = i == index;
+            var on = i == current && query.Length == 0;
             tabs[i].button.Background = on ? Ui.White(0.09) : Brushes.Transparent;
             tabs[i].icon.Foreground = on ? Ui.Brush(Accent) : Secondary;
             tabs[i].label.Foreground = on ? Brushes.White : Secondary;
         }
         list = new StackPanel { Margin = new Thickness(24, 6, 24, 26) };
-        switch (index)
+        if (query.Length == 0)
+            switch (current)
+            {
+                case 0: General(); break;
+                case 1: Display(); break;
+                default: Island(); break;
+            }
+        else
         {
-            case 0: General(); break;
-            case 1: Display(); break;
-            default: Island(); break;
+            found = 0;
+            pageName = "General";
+            General();
+            pageName = "Display";
+            Display();
+            pageName = "Island";
+            Island();
+            pageName = "";
+            if (found == 0)
+            {
+                var none = Caption($"No settings match \u201c{query}\u201d.");
+                none.Margin = new Thickness(4, 22, 4, 0);
+                list.Children.Add(none);
+            }
         }
         var scroll = new ScrollViewer { Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Opacity = 0 };
         page.Children.Clear();
@@ -122,6 +245,10 @@ sealed class SettingsWindow : Window
     void General()
     {
         var s = Settings.Current;
+        var about = (TextBlock)Caption(IslandAbout(s.IslandOn));
+        Section("Features",
+            Row("Dynamic Island", Switch(s.IslandOn, v => { s.IslandOn = v; about.Text = IslandAbout(v); }), Ui.Media),
+            about);
         Section("Startup",
             Row("Launch at login", Switch(s.LaunchAtLogin, v => s.LaunchAtLogin = v)));
         var version = Assembly.GetExecutingAssembly().GetName().Version;
@@ -136,8 +263,16 @@ sealed class SettingsWindow : Window
         };
         Ui.Hover(quit, Ui.White(0.1), Ui.White(0.16));
         quit.MouseLeftButtonUp += (_, _) => Hub.Quit();
-        list.Children.Add(quit);
+        if (query.Length == 0 || Matches("Quit Isola"))
+        {
+            found++;
+            list.Children.Add(quit);
+        }
     }
+
+    static string IslandAbout(bool on) => on
+        ? "Isola is a toolkit, and the island is one of its features. Turn it off to keep the File Tray, the Basket and the clipboard without an island at the top of the screen."
+        : $"The island stays out of sight. {IslandWindow.HotKeyText} or the tray icon still opens it, and it shows for a moment when a tool or a timer needs to tell you something. Windows keeps its own volume overlay.";
 
     void Display()
     {
@@ -260,6 +395,15 @@ sealed class SettingsWindow : Window
 
     void Section(string title, params FrameworkElement[] rows)
     {
+        // Searching: only the rows that match (by their own words or the section's title), under the page's name.
+        if (query.Length > 0)
+        {
+            var section = title;
+            rows = rows.Where(r => !Equals(r.Tag, CaptionTag) && Matches(TextOf(r) + " " + section)).ToArray();
+            if (rows.Length == 0) return;
+            found += rows.Length;
+            title = $"{pageName} \u203a {title}";
+        }
         list.Children.Add(new TextBlock
         {
             Text = title, FontSize = 13, FontWeight = FontWeights.SemiBold, Foreground = Ui.White(0.85),
@@ -297,13 +441,18 @@ sealed class SettingsWindow : Window
         return row;
     }
 
+    /// <summary>Marks captions and examples, which explain settings rather than being ones, so a search leaves them out.</summary>
+    const string CaptionTag = "caption";
+
     static FrameworkElement Caption(string text) => new TextBlock
     {
         Text = text, FontSize = 11.5, Foreground = Secondary, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(12, 9, 12, 10),
+        Tag = CaptionTag,
     };
 
     static FrameworkElement Code(string text) => new TextBox
     {
+        Tag = CaptionTag,
         Text = text, IsReadOnly = true, FontFamily = Ui.Mono, FontSize = 11.5, Foreground = Ui.White(0.85),
         Background = Brushes.Transparent, BorderThickness = new Thickness(0), Margin = new Thickness(10, 0, 12, 10), TextWrapping = TextWrapping.Wrap,
     };

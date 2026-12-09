@@ -368,7 +368,7 @@ public sealed class SystemActivities
     /// </summary>
     async void CheckClockApp()
     {
-        if (!Settings.Current.LiveClockApp || listener is null || NotificationAccess != true || polling) return;
+        if (!Settings.Current.IslandOn || !Settings.Current.LiveClockApp || listener is null || NotificationAccess != true || polling) return;
         polling = true;
         try
         {
