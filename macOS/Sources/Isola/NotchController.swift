@@ -148,7 +148,7 @@ final class NotchController {
         // scrolling, one near the closed island opens it. So do scrolls over it while clicks go through it, which
         // swipes still open it with.
         globalScrollMonitor = NSEvent.addGlobalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
-            guard let self, !self.state.isExpanded, OpenWith.current == .scroll || self.clicksThrough,
+            guard let self, IslandFeature.on, !self.state.isExpanded, OpenWith.current == .scroll || self.clicksThrough,
                   self.closedArea().contains(NSEvent.mouseLocation), !self.pointerOnOwnWindow() else { return }
             _ = self.handleScroll(event)
         }
@@ -192,7 +192,10 @@ final class NotchController {
         let idleWidth = max(CGFloat(defaults.double(forKey: Prefs.idleWidth)), 60,
                             apple ? AppleIsland.cutout(screen) + 28 : 0)
         let idleHeight = max(CGFloat(defaults.double(forKey: Prefs.idleHeight)), 20)
-        let activity = state.hasLiveActivity
+        // With the island off, only a tool's activity (dictation listening) shows in it.
+        let islandOn = IslandFeature.on
+        let activity = islandOn ? state.hasLiveActivity
+            : state.activities.contains { AppState.toolActivityIDs.contains($0.id) }
         let hudActive = state.hud != nil
         let ears = AppState.earWidth * 2
         let notchWidth = hardware
@@ -231,12 +234,17 @@ final class NotchController {
         state.onHardwareNotch = hardware
         state.bannerInset = hardware ? collapsed.height : 0
         state.notchGap = notchWidth
-        state.collapsedSize = shown
+        // Shrinking or going away, the closed island melts back into the notch (IslandView draws it).
+        let old = state.collapsedSize
+        let shrank = shown.width < old.width - 1 || shown.height < old.height - 1
         state.contentTopInset = hardware ? collapsed.height + 2 : (floating ? 14 : idleHeight + 4)
         // With nothing to show, Apple's island is the one to see.
         let nothing = !activity && !hudActive && !bannerActive && state.peekedActivity == nil
-        state.hiddenWhenIdle = (!hardware && hideIdle || ActivitiesOnly.on || apple && nothing)
+        let hidden = (!hardware && hideIdle || ActivitiesOnly.on || !islandOn || apple && nothing)
             && !activity && !bannerActive && !hudActive && state.peekID == nil
+        if !state.isExpanded, state.arrived, shrank || (hidden && !state.hiddenWhenIdle) { state.meltTrigger += 1 }
+        state.collapsedSize = shown
+        state.hiddenWhenIdle = hidden
         state.useGlass = IslandMaterial(rawValue: defaults.string(forKey: Prefs.material) ?? "") != .solid
         state.tintFromArt = defaults.bool(forKey: Prefs.artTint)
 
@@ -299,7 +307,7 @@ extension NotchController {
     /// to be put away. Hovering is told from the pointer's place and scrolling is watched from outside, so either
     /// still opens it.
     fileprivate var clicksThrough: Bool {
-        !state.isExpanded && (!OpenWith.clickOpens || ActivitiesOnly.on && state.compactActivity == nil)
+        !state.isExpanded && (!OpenWith.clickOpens || (ActivitiesOnly.on || !IslandFeature.on) && state.compactActivity == nil)
             && state.banner == nil && state.peekID == nil
     }
 
@@ -366,7 +374,8 @@ extension NotchController {
             hoverBlocked = false
             return
         }
-        guard !hoverBlocked else { return }
+        // With the island off, it never opens from the pointer: only from the keyboard shortcut or the Ring.
+        guard !hoverBlocked, IslandFeature.on else { return }
 
         if NSEvent.pressedMouseButtons & 1 != 0 {
             if defaults.bool(forKey: Prefs.expandOnFileDrag), draggingFiles() { open(tab: .tray) }
@@ -473,7 +482,7 @@ extension NotchController {
     fileprivate func handleScroll(_ event: NSEvent) -> Bool {
         let gestures = defaults.bool(forKey: Prefs.gestures)
         let scrollOpens = !state.isExpanded && OpenWith.current == .scroll
-        guard gestures || scrollOpens, event.momentumPhase.isEmpty else { return false }
+        guard IslandFeature.on || state.isExpanded, gestures || scrollOpens, event.momentumPhase.isEmpty else { return false }
         if event.phase == .began || Date().timeIntervalSince(lastScroll) > 0.35 {
             swipe = .zero
             swipeFired = false

@@ -81,11 +81,11 @@ final class CallControls {
     func toggleMute() {
         let mute = !Self.inputMuted()
         guard Self.setInputMuted(mute) else {
-            AppState.shared.showBanner(IslandBanner(symbol: "mic.fill", tint: .orange, title: "Couldn't mute",
+            AppState.shared.showToolBanner(IslandBanner(symbol: "mic.fill", tint: .orange, title: "Couldn't mute",
                                                     subtitle: "This microphone can't be muted by the Mac"), for: 3)
             return
         }
-        AppState.shared.showBanner(IslandBanner(symbol: mute ? "mic.slash.fill" : "mic.fill", tint: mute ? .red : .green,
+        AppState.shared.showToolBanner(IslandBanner(symbol: mute ? "mic.slash.fill" : "mic.fill", tint: mute ? .red : .green,
                                                 title: mute ? "Muted" : "Unmuted", subtitle: ""), for: 1.5)
         update()
     }

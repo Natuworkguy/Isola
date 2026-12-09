@@ -25,6 +25,7 @@ struct IslandView: View {
         // Attached to the top edge, the island's top is the edge of the screen. The glass is drawn taller so its
         // edge highlights fall above the screen, and the rim leaves the top edge out, so neither marks the corners.
         let bleed: CGFloat = floating ? 0 : 40
+        let hidden = state.hiddenWhenIdle && !state.isExpanded
 
         ZStack(alignment: .top) {
             Color.black.opacity(glassOn ? 0 : 1)
@@ -75,7 +76,40 @@ struct IslandView: View {
                 .clipShape(OutsideShape(inner: shape), style: FillStyle(eoFill: true))
                 .allowsHitTesting(false)
         )
-        .opacity(state.hiddenWhenIdle && !state.isExpanded ? 0 : 1)
+        // Shrinking or going away, the island melts: it sags, a drop hangs from its middle, and it all draws back up
+        // into the notch.
+        .keyframeAnimator(initialValue: Melt(), trigger: state.meltTrigger) { content, melt in
+            content
+                .scaleEffect(x: melt.squeeze, y: melt.sag, anchor: .top)
+                .overlay(alignment: .bottom) {
+                    Droplet()
+                        .fill(Color.black.opacity(glassOn ? 0.6 : 1))
+                        .frame(width: 22, height: melt.drip)
+                        .scaleEffect(x: melt.squeeze, y: 1, anchor: .top)
+                        .offset(y: size.height * (melt.sag - 1))
+                        .alignmentGuide(.bottom) { $0[.top] }
+                        .opacity(melt.drip > 0.5 ? 1 : 0)
+                        .allowsHitTesting(false)
+                }
+        } keyframes: { _ in
+            KeyframeTrack(\.sag) {
+                CubicKeyframe(1.08, duration: 0.16)
+                CubicKeyframe(0.9, duration: 0.2)
+                SpringKeyframe(1, duration: 0.38)
+            }
+            KeyframeTrack(\.squeeze) {
+                CubicKeyframe(0.95, duration: 0.16)
+                CubicKeyframe(1.02, duration: 0.2)
+                SpringKeyframe(1, duration: 0.38)
+            }
+            KeyframeTrack(\.drip) {
+                CubicKeyframe(16, duration: 0.22)
+                CubicKeyframe(0, duration: 0.2)
+            }
+        }
+        // Gone, it has drawn up into the top edge rather than faded where it was.
+        .scaleEffect(x: hidden ? 0.55 : 1, y: hidden ? 0.04 : 1, anchor: .top)
+        .opacity(hidden ? 0 : 1)
         // At launch the island waits above the top edge of the screen, then slides down into place.
         .offset(y: state.arrived ? 0 : -(size.height + AppState.maxShadowReach))
         .contentShape(shape)
@@ -88,7 +122,7 @@ struct IslandView: View {
                 state.dismissPeek()
             } else if !state.isExpanded, let activity = state.compactActivity, !activity.steps.isEmpty {
                 state.peekActivity(activity.id, for: 8)
-            } else if !state.isExpanded, OpenWith.clickOpens, !ActivitiesOnly.on {
+            } else if !state.isExpanded, OpenWith.clickOpens, !ActivitiesOnly.on, IslandFeature.on {
                 state.isExpanded = true
             }
         }
@@ -97,8 +131,32 @@ struct IslandView: View {
         .animation(.spring(response: 0.5, dampingFraction: 0.8), value: state.isExpanded)
         .animation(.spring(response: 0.5, dampingFraction: 0.8), value: state.collapsedSize)
         .animation(.easeInOut(duration: 0.3), value: glassOn)
-        .animation(.easeInOut(duration: 0.3), value: state.hiddenWhenIdle)
+        .animation(hidden ? .timingCurve(0.55, 0, 0.75, 0.3, duration: 0.42).delay(0.14)
+                          : .spring(response: 0.45, dampingFraction: 0.8), value: hidden)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+}
+
+/// How far into its melt the island is: SAG stretches it down, SQUEEZE narrows it, DRIP is the drop's length.
+struct Melt {
+    var sag: CGFloat = 1
+    var squeeze: CGFloat = 1
+    var drip: CGFloat = 0
+}
+
+/// A drop hanging from the island's bottom edge: wide where it joins, round at the end.
+struct Droplet: Shape {
+    func path(in rect: CGRect) -> Path {
+        let w = rect.width, h = rect.height, cx = rect.midX
+        let r = min(w * 0.3, h / 2)
+        var path = Path()
+        path.move(to: CGPoint(x: rect.minX, y: rect.minY))
+        path.addQuadCurve(to: CGPoint(x: cx - r, y: h - r), control: CGPoint(x: cx - r * 0.7, y: rect.minY))
+        path.addQuadCurve(to: CGPoint(x: cx, y: h), control: CGPoint(x: cx - r, y: h))
+        path.addQuadCurve(to: CGPoint(x: cx + r, y: h - r), control: CGPoint(x: cx + r, y: h))
+        path.addQuadCurve(to: CGPoint(x: rect.maxX, y: rect.minY), control: CGPoint(x: cx + r * 0.7, y: rect.minY))
+        path.closeSubpath()
+        return path
     }
 }
 

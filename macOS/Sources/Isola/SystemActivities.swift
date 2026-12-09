@@ -465,6 +465,8 @@ final class ClockAlerts {
     }
 
     private func scan() {
+        // With the island off, Clock's own banners stay where macOS puts them.
+        guard IslandFeature.on, UserDefaults.standard.bool(forKey: Prefs.liveClockApp) else { return }
         let app = AXUIElementCreateApplication(watchedPID)
         for window in Self.elements(app, kAXWindowsAttribute) {
             var found = Found()

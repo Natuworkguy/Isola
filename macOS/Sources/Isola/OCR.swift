@@ -39,14 +39,14 @@ enum OCR {
         text(in: image) { found in
             let state = AppState.shared
             guard !found.isEmpty else {
-                state.showBanner(IslandBanner(symbol: "text.viewfinder", tint: .orange, title: "No text found",
+                state.showToolBanner(IslandBanner(symbol: "text.viewfinder", tint: .orange, title: "No text found",
                                               subtitle: "There's nothing to read in it."), for: 2.5)
                 return
             }
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(found, forType: .string)
             let words = found.split(whereSeparator: \.isWhitespace).count
-            state.showBanner(IslandBanner(symbol: "text.viewfinder", tint: .green, title: "Copied the text",
+            state.showToolBanner(IslandBanner(symbol: "text.viewfinder", tint: .green, title: "Copied the text",
                                           subtitle: "\(words) word\(words == 1 ? "" : "s")"), for: 2.5)
         }
     }

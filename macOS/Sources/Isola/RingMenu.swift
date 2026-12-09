@@ -102,7 +102,7 @@ final class RingMenu {
                              Int(round(rgb.greenComponent * 255)), Int(round(rgb.blueComponent * 255)))
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(hex, forType: .string)
-            AppState.shared.showBanner(IslandBanner(symbol: "eyedropper", tint: Color(nsColor: rgb),
+            AppState.shared.showToolBanner(IslandBanner(symbol: "eyedropper", tint: Color(nsColor: rgb),
                                                     title: "Copied \(hex)", subtitle: ""), for: 2)
         }
     }

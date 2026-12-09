@@ -25,6 +25,8 @@ struct IslandBanner: Identifiable, Equatable {
     var steamController = false
     /// Runs however the banner goes: a button, a tap, its time running out or another banner taking its place.
     var onDismiss: (() -> Void)? = nil
+    /// From one of Isola's tools (a capture, the mic, dictation): it shows even with the island turned off.
+    var fromTool = false
 
     static func == (lhs: IslandBanner, rhs: IslandBanner) -> Bool { lhs.id == rhs.id }
 }
@@ -133,6 +135,8 @@ final class AppState: ObservableObject {
     @Published var onHardwareNotch = false
     @Published var contentTopInset: CGFloat = 34
     @Published var hiddenWhenIdle = false
+    /// Goes up by one each time the closed island shrinks or goes away, so it can melt back into the notch.
+    @Published var meltTrigger = 0
     @Published var hasLiveActivity = false
     @Published var enabledTabs: [IslandTab] = IslandTab.allCases
     @Published var useGlass = true
@@ -180,7 +184,22 @@ final class AppState: ObservableObject {
         return floating ? (0.22, 5, 2) : (0, 0, 0)
     }
 
+    /// Live Activities that belong to a tool, so they show even with the island turned off.
+    static let toolActivityIDs: Set<String> = ["isola.dictation"]
+
+    /// Whether the closed island may show this activity: all of them, or with the island off only a tool's.
+    static func shows(activity id: String) -> Bool { IslandFeature.on || toolActivityIDs.contains(id) }
+
+    /// A banner from one of Isola's tools, shown even with the island turned off.
+    func showToolBanner(_ banner: IslandBanner, for seconds: TimeInterval) {
+        var banner = banner
+        banner.fromTool = true
+        showBanner(banner, for: seconds)
+    }
+
     func showBanner(_ banner: IslandBanner, for seconds: TimeInterval) {
+        // With the island off, only a tool's banner shows, or one that rings (a timer you set has to be stoppable).
+        guard IslandFeature.on || banner.fromTool || banner.ringing else { return }
         if let old = self.banner, old.id != banner.id { old.onDismiss?() }
         withAnimation(.spring(response: 0.5, dampingFraction: 0.8)) { self.banner = banner }
         if UserDefaults.standard.bool(forKey: Prefs.haptics) {
@@ -194,6 +213,7 @@ final class AppState: ObservableObject {
 
     /// Shows volume or brightness in the ears; each new change keeps it up a little longer.
     func showHUD(_ hud: IslandHUD) {
+        guard IslandFeature.on else { return }
         if self.hud == nil {
             withAnimation(.spring(response: 0.4, dampingFraction: 0.82)) { self.hud = hud }
         } else {
@@ -217,9 +237,10 @@ final class AppState: ObservableObject {
     /// The activity shown in the ears, or nil for media (or nothing).
     var compactActivity: LiveActivity? {
         var best: LiveActivity?
-        for activity in activities where activity.priority > (best?.priority ?? Int.min) { best = activity }
+        for activity in activities where Self.shows(activity: activity.id)
+            && activity.priority > (best?.priority ?? Int.min) { best = activity }
         guard let best else { return nil }
-        return nowPlaying.isPlaying && best.priority <= 1 ? nil : best
+        return IslandFeature.on && nowPlaying.isPlaying && best.priority <= 1 ? nil : best
     }
 
     var peekedActivity: LiveActivity? {
@@ -252,7 +273,7 @@ final class AppState: ObservableObject {
 
     /// Grows the activity into its card for a few seconds.
     func peekActivity(_ id: String, for seconds: TimeInterval = 5) {
-        guard activities.contains(where: { $0.id == id }) else { return }
+        guard activities.contains(where: { $0.id == id }), Self.shows(activity: id) else { return }
         withAnimation(.spring(response: 0.5, dampingFraction: 0.8)) { peekID = id }
         peekDismiss?.cancel()
         let work = DispatchWorkItem { [weak self] in

@@ -120,6 +120,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         }
 
         let menu = NSMenu()
+        add(menu, "Dynamic Island", #selector(toggleIslandFeature), "")
+        menu.addItem(.separator())
         add(menu, "Toggle Island", #selector(toggleIsland), "")
         add(menu, "Pin Island Open", #selector(togglePin), "")
         add(menu, "Floating Player", #selector(toggleFloatingPlayer), "")
@@ -155,6 +157,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     @objc private func toggleFloatingPlayer() { FloatingPlayer.shared.toggle() }
 
+    @objc private func toggleIslandFeature() {
+        let defaults = UserDefaults.standard
+        defaults.set(!defaults.bool(forKey: Prefs.islandOn), forKey: Prefs.islandOn)
+    }
+
     @objc private func toggleLockScreen() {
         let defaults = UserDefaults.standard
         defaults.set(!defaults.bool(forKey: Prefs.lockScreen), forKey: Prefs.lockScreen)
@@ -164,6 +171,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         switch menuItem.action {
         case #selector(togglePin): menuItem.state = AppState.shared.isPinned ? .on : .off
         case #selector(toggleFloatingPlayer): menuItem.state = FloatingPlayer.shared.isShown ? .on : .off
+        case #selector(toggleIslandFeature):
+            menuItem.state = IslandFeature.on ? .on : .off
         case #selector(toggleLockScreen):
             menuItem.state = UserDefaults.standard.bool(forKey: Prefs.lockScreen) ? .on : .off
         default: break

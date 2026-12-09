@@ -142,6 +142,6 @@ final class Dictation {
     }
 
     private func banner(_ title: String, _ subtitle: String, tint: Color = .orange, symbol: String = "mic.slash.fill") {
-        AppState.shared.showBanner(IslandBanner(symbol: symbol, tint: tint, title: title, subtitle: subtitle), for: 3.5)
+        AppState.shared.showToolBanner(IslandBanner(symbol: symbol, tint: tint, title: title, subtitle: subtitle), for: 3.5)
     }
 }

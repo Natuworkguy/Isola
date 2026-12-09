@@ -41,9 +41,12 @@ final class MediaKeys: ObservableObject {
     }
 
     private var defaults: UserDefaults { .standard }
-    private var volumeWanted: Bool { defaults.bool(forKey: Prefs.hideSystemHUD) && defaults.bool(forKey: Prefs.liveVolume) }
+    // With the island off there is nowhere to show them, so macOS keeps its own.
+    private var volumeWanted: Bool {
+        IslandFeature.on && defaults.bool(forKey: Prefs.hideSystemHUD) && defaults.bool(forKey: Prefs.liveVolume)
+    }
     private var brightnessWanted: Bool {
-        defaults.bool(forKey: Prefs.hideSystemHUD) && defaults.bool(forKey: Prefs.liveBrightness)
+        IslandFeature.on && defaults.bool(forKey: Prefs.hideSystemHUD) && defaults.bool(forKey: Prefs.liveBrightness)
     }
 
     private func applyPreferences() {

@@ -28,7 +28,7 @@ enum Capture {
         do {
             try process.run()
         } catch {
-            AppState.shared.showBanner(IslandBanner(symbol: "camera.viewfinder", tint: .orange,
+            AppState.shared.showToolBanner(IslandBanner(symbol: "camera.viewfinder", tint: .orange,
                                                     title: "Couldn't capture the screen", subtitle: ""), for: 3)
         }
     }
@@ -300,7 +300,7 @@ struct MarkupView: View {
         let picture = rendered()
         NSPasteboard.general.clearContents()
         NSPasteboard.general.writeObjects([picture])
-        AppState.shared.showBanner(IslandBanner(symbol: "doc.on.clipboard.fill", tint: .green,
+        AppState.shared.showToolBanner(IslandBanner(symbol: "doc.on.clipboard.fill", tint: .green,
                                                 title: "Copied the capture", subtitle: ""), for: 2)
         done()
     }
@@ -324,7 +324,7 @@ struct MarkupView: View {
     private func addToTray() {
         guard let url = write() else { status = "Couldn't save it"; return }
         AppState.shared.tray.add([url])
-        AppState.shared.showBanner(IslandBanner(symbol: "tray.and.arrow.down.fill", tint: .blue,
+        AppState.shared.showToolBanner(IslandBanner(symbol: "tray.and.arrow.down.fill", tint: .blue,
                                                 title: "Added to the tray", subtitle: url.lastPathComponent), for: 2.5)
         done()
     }

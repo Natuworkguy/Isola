@@ -51,6 +51,11 @@ enum Prefs {
     static let activityLinks = "activityLinks"
     static let activitiesOnly = "activitiesOnly"
     static let lockScreen = "lockScreen"
+    /// How the lock screen shows linked Live Activities: a card drawn over the lock screen, or notifications.
+    static let lockStyle = "lockScreen.style"
+    /// The Dynamic Island itself. Off, Isola is a toolkit: its tools, tray and clipboard stay, and the island only
+    /// appears when opened from the keyboard or the Ring, or to show what a tool just did.
+    static let islandOn = "island.on"
     static let gestures = "gestures"
     static let hotKey = "hotKey"
     static let floatingPlayer = "floatingPlayer"
@@ -80,6 +85,8 @@ enum Prefs {
             clickOpens: true,
             activitiesOnly: false,
             lockScreen: true,
+            lockStyle: LockStyle.island.rawValue,
+            islandOn: true,
             expandOnFileDrag: true,
             haptics: true,
             display: DisplayChoice.auto.rawValue,
@@ -245,6 +252,38 @@ enum OpenWith: String, CaseIterable, Identifiable {
 /// in between. A quiet companion for the notch.
 enum ActivitiesOnly {
     static var on: Bool { UserDefaults.standard.bool(forKey: Prefs.activitiesOnly) }
+}
+
+/// The Dynamic Island, one of Isola's features. Off, the island stays out of sight: no hover, no system HUD, no
+/// Live Activities in the notch. It still opens from the keyboard shortcut or the Ring, and still shows what a
+/// tool did (a capture copied, the microphone muted, dictation listening).
+enum IslandFeature {
+    static var on: Bool { UserDefaults.standard.bool(forKey: Prefs.islandOn) }
+}
+
+/// What the lock screen shows for a linked Live Activity.
+enum LockStyle: String, CaseIterable, Identifiable {
+    case island, glass, minimal, colour, notifications
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .island: return "Island"
+        case .glass: return "Glass"
+        case .minimal: return "Minimal"
+        case .colour: return "Colour"
+        case .notifications: return "Notifications"
+        }
+    }
+    var blurb: String {
+        switch self {
+        case .island: return "A black pill under the clock, like the island itself."
+        case .glass: return "A frosted card, lit by the activity's colour."
+        case .minimal: return "Just the icon and the text, nothing around them."
+        case .colour: return "A bold card in the activity's colour."
+        case .notifications: return "macOS notifications. macOS may hide their text while locked."
+        }
+    }
+    static var current: LockStyle { LockStyle(rawValue: UserDefaults.standard.string(forKey: Prefs.lockStyle) ?? "") ?? .island }
 }
 
 /// How close the pointer has to come for the island to open.
