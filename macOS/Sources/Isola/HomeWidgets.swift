@@ -415,7 +415,10 @@ struct MediaWidget: View {
                     ArtworkView(image: monitor.artwork, icon: monitor.sourceIcon, size: 58, radius: 12)
                         .shadow(color: monitor.tint.opacity(0.5), radius: 10, y: 3)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(monitor.title).font(.system(size: 13, weight: .bold)).lineLimit(1)
+                        HStack(spacing: 5) {
+                            Text(monitor.title).font(.system(size: 13, weight: .bold)).lineLimit(1)
+                            RumbleIndicator(source: monitor.shownBundleID, title: monitor.title, artist: monitor.artist, playing: monitor.isPlaying)
+                        }
                         Text(monitor.artist).font(.system(size: 11)).foregroundStyle(.white.opacity(0.6)).lineLimit(1)
                         Text(monitor.sourceName).font(.system(size: 9, weight: .semibold)).foregroundStyle(.white.opacity(0.4)).lineLimit(1)
                     }

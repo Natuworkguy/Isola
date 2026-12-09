@@ -285,7 +285,9 @@ struct BannerView: View {
             .foregroundStyle(.white)
             .frame(width: 32, height: 32)
             .background(Circle().fill(banner.tint.gradient))
-        if banner.ringing {
+        if banner.controller {
+            ControllerGlyph(tint: banner.tint, steam: banner.steamController)
+        } else if banner.ringing {
             TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { context in
                 let t = context.date.timeIntervalSinceReferenceDate
                 // Two quick shakes, then a pause, like a bell.

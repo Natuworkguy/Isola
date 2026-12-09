@@ -47,10 +47,12 @@ static class Hub
 
         trayIcon = new TrayIcon(OpenSettings, Quit);
         await Media.StartAsync();
+        ControllerRumble.Shared.Start();
     }
 
     public static void Quit()
     {
+        ControllerRumble.Shared.Stop();
         live?.Stop();
         shake?.Dispose();
         trayIcon?.Dispose();

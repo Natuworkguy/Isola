@@ -21,6 +21,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         state.clipboard.start()
         state.nowPlaying.start()
         Lyrics.shared.follow(state.nowPlaying)
+        ControllerRumble.shared.start()
         state.live.start()
         state.systemActivities.start()
         state.mediaKeys.start()
@@ -104,6 +105,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     func applicationWillTerminate(_ notification: Notification) {
         AppState.shared.clipboard.stop()
         AppState.shared.nowPlaying.stop()
+        ControllerRumble.shared.stop()
     }
 
     private func buildStatusItem() {

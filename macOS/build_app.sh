@@ -4,6 +4,8 @@
 #   VERSION=1.2.0 stamps the version into Info.plist (BUILD_NUMBER sets the build number, default 1)
 #   ZIP=1         also writes build/Isola-macOS.zip, ready to share
 #   DMG=1         also writes build/Isola-macOS.dmg, the installer: open it and drag Isola to Applications
+#   SIGNING_IDENTITY  certificate name or SHA-1 (default: Isola Signing). See SIGNING.md.
+#                    Use "-" explicitly for ad-hoc builds, which cannot retain permissions across updates.
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -11,6 +13,31 @@ ADAPTER_COMMIT="797729d9b16316dc313844476c153d7a107ca0df"
 ADAPTER_SRC=".adapter-src"
 APP="build/Isola.app"
 ADAPTER_OUT="$APP/Contents/Resources/Adapter"
+
+# Resolve once, before changing any build output. Never silently replace a stable
+# certificate with an ad-hoc signature: TCC would see a different app after rebuilding.
+SIGNING_IDENTITY="${SIGNING_IDENTITY-Isola Signing}"
+if [ "$SIGNING_IDENTITY" = "-" ]; then
+    echo "Warning: ad-hoc signing selected; macOS privacy grants may be lost on every update." >&2
+else
+    SIGNING_HASHES="$(security find-identity -v -p codesigning | awk -v wanted="$SIGNING_IDENTITY" '
+        length($2) == 40 && $2 ~ /^[[:xdigit:]]+$/ {
+            name = $0
+            sub(/^[^"]*"/, "", name)
+            sub(/"[^"]*$/, "", name)
+            if (tolower($2) == tolower(wanted) || name == wanted) print $2
+        }')"
+    if [ -z "$SIGNING_HASHES" ] || [[ "$SIGNING_HASHES" == *$'\n'* ]]; then
+        echo "Signing identity '$SIGNING_IDENTITY' is missing or ambiguous. See macOS/SIGNING.md." >&2
+        echo 'Choose an existing certificate with SIGNING_IDENTITY, or explicitly use SIGNING_IDENTITY=- for a disposable build.' >&2
+        exit 1
+    fi
+    SIGNING_IDENTITY="$SIGNING_HASHES"
+fi
+
+sign_code() {
+    codesign --force --sign "$SIGNING_IDENTITY" "$1"
+}
 
 build_adapter() {
     if [ ! -f "$ADAPTER_SRC/bin/mediaremote-adapter.pl" ]; then
@@ -37,14 +64,14 @@ build_adapter() {
     ln -sfn A "$fw/Versions/Current"
     ln -sfn Versions/Current/MediaRemoteAdapter "$fw/MediaRemoteAdapter"
     ln -sfn Versions/Current/Resources "$fw/Resources"
-    codesign --force --sign - "$fw"
+    sign_code "$fw"
 
     clang -fobjc-arc -arch arm64 -arch x86_64 -mmacosx-version-min=14.0 \
         -I "$ADAPTER_SRC/src/test" \
         -framework Foundation -framework MediaPlayer \
         -o "$ADAPTER_OUT/MediaRemoteAdapterTestClient" \
         "$ADAPTER_SRC/src/test/main.m" "$ADAPTER_SRC/src/test/NowPlayingTest.m"
-    codesign --force --sign - "$ADAPTER_OUT/MediaRemoteAdapterTestClient"
+    sign_code "$ADAPTER_OUT/MediaRemoteAdapterTestClient"
 
     cp "$ADAPTER_SRC/bin/mediaremote-adapter.pl" "$ADAPTER_OUT/"
     cp "$ADAPTER_SRC/LICENSE" "$ADAPTER_OUT/LICENSE-mediaremote-adapter"
@@ -78,7 +105,9 @@ if ! build_adapter; then
     rm -rf "$ADAPTER_OUT"
 fi
 
-codesign --force --sign - "$APP"
+sign_code "$APP"
+codesign --verify --deep --strict "$APP"
+codesign --display --requirements - "$APP"
 
 if [ "${ZIP:-0}" = "1" ]; then
     rm -f build/Isola-macOS.zip

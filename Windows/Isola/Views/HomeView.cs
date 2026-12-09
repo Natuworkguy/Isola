@@ -1186,7 +1186,10 @@ sealed class HomeView : ITabView
             text.Children.Add(Ui.Label(p.Artist, 11, FontWeights.Normal, 0.6));
             var source = Ui.Label(p.AppName, 9.5, FontWeights.Normal, 0.4);
             source.Margin = new Thickness(0, 2, 0, 0);
-            text.Children.Add(source);
+            var sourceRow = new StackPanel { Orientation = Orientation.Horizontal };
+            sourceRow.Children.Add(source);
+            sourceRow.Children.Add(new RumbleIndicator(p));
+            text.Children.Add(sourceRow);
             top.Children.Add(text);
             stack.Children.Add(top);
 

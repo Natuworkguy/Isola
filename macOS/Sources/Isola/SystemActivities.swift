@@ -16,6 +16,7 @@ final class SystemActivities {
     private var ticks = 0
     private let defaults = UserDefaults.standard
     private let clockAlerts = ClockAlerts()
+    private let controllers = ControllerMonitor()
 
     func start() {
         guard !started else { return }
@@ -25,6 +26,7 @@ final class SystemActivities {
         startKeyboard()
         startFolderWatchers()
         clockAlerts.start()
+        controllers.start()
         let timer = Timer(timeInterval: 0.25, repeats: true) { [weak self] _ in self?.tick() }
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer

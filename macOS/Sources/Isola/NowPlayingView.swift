@@ -16,7 +16,7 @@ struct NowPlayingView: View {
                     .animation(.spring(response: 0.5, dampingFraction: 0.7), value: monitor.isPlaying)
 
                 VStack(alignment: .leading, spacing: 3) {
-                    sourceChip
+                    HStack { sourceChip; RumbleIndicator(source: monitor.shownBundleID, title: monitor.title, artist: monitor.artist, playing: monitor.isPlaying) }
                     Text(monitor.title)
                         .font(.system(size: 20, weight: .bold))
                         .lineLimit(1)
@@ -196,6 +196,7 @@ struct PlayerCard: View {
                     if let icon = player.icon {
                         Image(nsImage: icon).resizable().frame(width: 11, height: 11)
                     }
+                    RumbleIndicator(source: player.id, title: player.info.title, artist: player.info.artist, playing: player.isPlaying)
                     Text(player.controllable ? player.name : "\(player.name) · in the background")
                 }
                 .font(.system(size: 10, weight: .semibold))

@@ -678,6 +678,9 @@ struct ActivitySettings: View {
                 Toggle("Brightness", isOn: $liveBrightness)
                 Toggle("Charging and low battery", isOn: $liveCharging)
                 Toggle("Bluetooth devices connecting, with their battery, and running low", isOn: $liveHeadphones)
+                Button("Preview Steam Controller") { SteamDevices.preview() }
+                Text("Valve receivers get Steam styling. Test haptics appears only when the controller driver exposes a motor; receiver presence does not mean the controller is powered on.")
+                    .font(.caption).foregroundStyle(.secondary)
                 Toggle("Drives, with an Eject button", isOn: $liveDrives)
                 Toggle("VPN connecting and disconnecting", isOn: $liveVPN)
                 Text("Headphones need Bluetooth permission the first time.")
@@ -685,6 +688,7 @@ struct ActivitySettings: View {
                     .foregroundStyle(.secondary)
             }
 
+            ControllerRumbleSettings()
             MoreActivitySettings()
 
             Section("macOS volume and brightness overlay") {

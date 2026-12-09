@@ -82,6 +82,12 @@ public sealed class Settings
     public bool LiveDiskSpace { get; set; } = true;
     public bool LiveDoNotDisturb { get; set; } = true;
 
+    public bool RumbleMedia { get; set; }
+    public bool RumbleAllMedia { get; set; }
+    public bool RumbleSkipDocked { get; set; } = true;
+    public double RumbleIntensity { get; set; } = 0.3;
+    public List<RumbleSong> RumbleSongs { get; set; } = new();
+
     // Other
     public bool NotifyLinks { get; set; } = true;
     public bool ActivityLinks { get; set; } = true;

@@ -128,7 +128,18 @@ sealed class BannerView : Grid
             Child = Ui.Glyph(banner.Glyph, 15),
             VerticalAlignment = VerticalAlignment.Center,
         };
-        if (banner.Ringing) Shake(dot);
+        if (banner.SteamController)
+        {
+            var face = new Grid();
+            face.Children.Add(Ui.Glyph(banner.Glyph, 22));
+            foreach (var left in new[] { true, false })
+                face.Children.Add(new Ellipse { Width = 7, Height = 7, Stroke = Brushes.White,
+                    StrokeThickness = 1, HorizontalAlignment = left ? HorizontalAlignment.Left : HorizontalAlignment.Right,
+                    VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(5, 0, 5, 0) });
+            dot.Child = face;
+        }
+        if (banner.Controller && SystemParameters.ClientAreaAnimation) FloatController(dot);
+        else if (banner.Ringing) Shake(dot);
         row.Children.Add(dot);
         var text = new StackPanel { Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, MaxWidth = 230 };
         text.Children.Add(Ui.Label(banner.Title, 13, FontWeights.SemiBold));
@@ -158,6 +169,30 @@ sealed class BannerView : Grid
         Ui.Hover(button, normal, primary ? Ui.White(0.85) : Ui.White(0.28));
         button.MouseLeftButtonUp += (_, e) => { e.Handled = true; action.Perform(); dismiss(); };
         return button;
+    }
+
+    static void FloatController(Border dot)
+    {
+        var turn = new RotateTransform();
+        var lift = new TranslateTransform();
+        var group = new TransformGroup();
+        group.Children.Add(turn);
+        group.Children.Add(lift);
+        dot.RenderTransformOrigin = new Point(0.5, 0.5);
+        dot.RenderTransform = group;
+        var rock = new DoubleAnimation(-8, 8, TimeSpan.FromSeconds(0.8))
+            { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever };
+        var hover = new DoubleAnimation(-2, 2, TimeSpan.FromSeconds(0.8))
+            { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever };
+        Timeline.SetDesiredFrameRate(rock, 30);
+        Timeline.SetDesiredFrameRate(hover, 30);
+        turn.BeginAnimation(RotateTransform.AngleProperty, rock);
+        lift.BeginAnimation(TranslateTransform.YProperty, hover);
+        dot.Unloaded += (_, _) =>
+        {
+            turn.BeginAnimation(RotateTransform.AngleProperty, null);
+            lift.BeginAnimation(TranslateTransform.YProperty, null);
+        };
     }
 
     /// <summary>Two quick shakes, then a pause, like a bell, and a glow that breathes.</summary>

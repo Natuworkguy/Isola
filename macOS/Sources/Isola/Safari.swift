@@ -63,6 +63,26 @@ enum Safari {
         return (parts[0], url)
     }
 
+    /// Only an exact media-title match on YouTube Music counts, never an unrelated open music tab.
+    static func isYouTubeMusic(title: String) -> Bool {
+        guard isRunning, !title.isEmpty else { return false }
+        let needle = escaped(title)
+        let (result, _) = run("""
+        tell application "\(appName)"
+            repeat with w in windows
+                repeat with t in tabs of w
+                    if (name of t is "\(needle)" or name of t is "\(needle) - YouTube Music") then
+                        set address to URL of t
+                        if address starts with "https://music.youtube.com/" then return "music"
+                    end if
+                end repeat
+            end repeat
+        end tell
+        return ""
+        """)
+        return result == "music"
+    }
+
     /// Brings forward the tab whose title holds TITLE (the playing tab's media title is usually in it), else the
     /// tab that is playing sound by its title's speaker... failing both, just Safari.
     static func showTab(matching title: String) {

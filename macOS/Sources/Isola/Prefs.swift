@@ -27,6 +27,11 @@ enum Prefs {
     static let liveHeadphones = "live.headphones"
     static let hideInFullScreen = "island.hideInFullScreen"
     static let lyrics = "media.lyrics"
+    static let rumbleMedia = "controller.mediaRumble"
+    static let rumbleAllMedia = "controller.allMedia"
+    static let rumbleSkipDocked = "controller.skipDocked"
+    static let rumbleIntensity = "controller.intensity"
+    static let rumbleSongs = "controller.songs"
     static let liveDrives = "live.drives"
     static let liveVPN = "live.vpn"
     static let shakeBasket = "shakeBasket"
@@ -96,6 +101,11 @@ enum Prefs {
             liveHeadphones: true,
             hideInFullScreen: true,
             lyrics: false,
+            rumbleMedia: false,
+            rumbleAllMedia: false,
+            rumbleSkipDocked: true,
+            rumbleIntensity: 0.3,
+            rumbleSongs: "[]",
             liveDrives: true,
             liveVPN: true,
             shakeBasket: true,

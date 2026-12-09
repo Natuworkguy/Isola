@@ -24,6 +24,8 @@ public sealed record Banner(string Glyph, Color Tint, string Title, string Subti
     public BannerAction? SecondAction { get; init; }
     /// <summary>An alarm or timer going off: the icon shakes like a bell until the banner goes.</summary>
     public bool Ringing { get; init; }
+    public bool Controller { get; init; }
+    public bool SteamController { get; init; }
     /// <summary>Runs however the banner goes: a button, a click, its time running out, or another banner replacing it.</summary>
     public Action? OnDismiss { get; init; }
 }

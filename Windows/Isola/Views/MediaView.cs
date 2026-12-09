@@ -79,7 +79,10 @@ sealed class MediaView : ITabView
         row.Children.Add(col);
 
         var top = new StackPanel();
-        top.Children.Add(SourceChip(p));
+        var sourceRow = new StackPanel { Orientation = Orientation.Horizontal };
+        sourceRow.Children.Add(SourceChip(p));
+        sourceRow.Children.Add(new RumbleIndicator(p));
+        top.Children.Add(sourceRow);
         top.Children.Add(Ui.Label(p.Title.Length > 0 ? p.Title : p.AppName, 20, FontWeights.Bold));
         if (p.Artist.Length > 0) top.Children.Add(Ui.Label(p.Artist, 14, FontWeights.Medium, 0.62));
         DockPanel.SetDock(top, Dock.Top);
@@ -146,6 +149,7 @@ sealed class MediaView : ITabView
         var source = new StackPanel { Orientation = Orientation.Horizontal };
         if (p.AppIcon is not null) source.Children.Add(new Image { Source = p.AppIcon, Width = 11, Height = 11, Margin = new Thickness(0, 0, 5, 0) });
         source.Children.Add(Ui.Label(p.AppName, 10, FontWeights.SemiBold, 0.6));
+        source.Children.Add(new RumbleIndicator(p));
         text.Children.Add(source);
         text.Children.Add(Ui.Label(p.Title.Length > 0 ? p.Title : p.AppName, 14, FontWeights.Bold));
         if (p.Artist.Length > 0) text.Children.Add(Ui.Label(p.Artist, 12, FontWeights.Medium, 0.6));

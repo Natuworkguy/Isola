@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Windows;
@@ -182,10 +183,49 @@ sealed class SettingsWindow : Window
             Row("Volume", Switch(s.LiveVolume, v => s.LiveVolume = v)),
             Row("Brightness", Switch(s.LiveBrightness, v => s.LiveBrightness = v)),
             Row("Charging and low battery", Switch(s.LiveCharging, v => s.LiveCharging = v)),
-            Row("Headphones connecting", Switch(s.LiveHeadphones, v => s.LiveHeadphones = v)),
+            Row("Headphones and controllers connecting", Switch(s.LiveHeadphones, v => s.LiveHeadphones = v)),
+            Caption("Steam controllers get dedicated styling. Test haptics appears on controller banners only when the driver exposes a supported motor."),
             Row("Drives, with an Eject button", Switch(s.LiveDrives, v => s.LiveDrives = v)),
             Row("VPN connecting and disconnecting", Switch(s.LiveVpn, v => s.LiveVpn = v)),
             Caption("Brightness works on laptop screens; most external monitors do not report it."));
+        var rumble = ControllerRumble.Shared;
+        var test = new System.Windows.Controls.Button { Content = "Test rumble", Padding = new Thickness(10, 4, 10, 4) };
+        var status = Caption(rumble.Status);
+        test.Click += (_, _) => { rumble.Test(); if (status is TextBlock t) t.Text = rumble.Status; };
+        var retry = new System.Windows.Controls.Button { Content = "Retry audio access" };
+        retry.Click += (_, _) => rumble.Retry();
+        Section("Controller rumble",
+            Row("Test connected controllers", test),
+            Row("Vibrate to media beats", Switch(s.RumbleMedia, v => s.RumbleMedia = v)),
+            Row("Include videos and all other media", Switch(s.RumbleAllMedia, v => s.RumbleAllMedia = v)),
+            Caption("Music-only mode uses known music apps and checked songs. Browser videos are excluded unless checked. Simultaneous system sounds cannot be separated."),
+            Row("Skip Steam controllers resting on the puck", Switch(s.RumbleSkipDocked, v => s.RumbleSkipDocked = v)),
+            Caption("Steam puck controllers use vendor HID rumble. Dock protection uses fresh controller power reports and stays silent while charging, externally powered, or unknown. Wireless puck connection alone is not docking; USB charging is also silenced."),
+            SliderRow("Rumble strength", s.RumbleIntensity, 0, 1, 0.05, v => s.RumbleIntensity = v, v => $"{v:P0}"),
+            status, retry,
+            Caption("Analyzes local system audio bass onsets. No microphone, recording or upload. Other sounds mixed with eligible media can trigger pulses."));
+        var addSong = new System.Windows.Controls.Button { Content = "Add current song to checklist" };
+        var songList = new StackPanel();
+        void Songs()
+        {
+            songList.Children.Clear();
+            foreach (var song in s.RumbleSongs.ToArray())
+            {
+                var check = new CheckBox { Content = song.Title + " · " + song.Artist, IsChecked = song.Enabled, Foreground = Brushes.White, Margin = new Thickness(8) };
+                check.Click += (_, _) => { var i = s.RumbleSongs.FindIndex(x => x.Title == song.Title && x.Artist == song.Artist); if (i >= 0) s.RumbleSongs[i] = song with { Enabled = check.IsChecked == true }; Save(); };
+                songList.Children.Add(check);
+            }
+        }
+        addSong.Click += (_, _) =>
+        {
+            var media = Hub.Media.Primary;
+            if (media == null || string.IsNullOrEmpty(media.Title)) return;
+            if (!s.RumbleSongs.Exists(x => x.Title == media.Title && x.Artist == media.Artist))
+                s.RumbleSongs.Add(new RumbleSong(media.Title, media.Artist));
+            Save(); Songs();
+        };
+        Songs();
+        Section("Song checklist", addSong, songList);
         Section("More Live Activities",
             Row("Timers ring in the island, with Stop and Repeat", Switch(s.LiveTimers, v => s.LiveTimers = v)),
             Row("Alarms and timers from the Clock app", Switch(s.LiveClockApp, v => s.LiveClockApp = v)),

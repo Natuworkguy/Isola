@@ -38,6 +38,7 @@ public sealed class SystemActivities
     readonly DispatcherTimer downloadsSettle = new() { Interval = TimeSpan.FromSeconds(1) };
     readonly DispatcherTimer shotsSettle = new() { Interval = TimeSpan.FromSeconds(1) };
     long ticks;
+    ControllerMonitor? controllers;
 
     /// <summary>Whether Windows let Isola read notifications, for the Clock app. Null until it has asked.</summary>
     public static bool? NotificationAccess { get; private set; }
@@ -64,6 +65,8 @@ public sealed class SystemActivities
         Settings.Changed += Watch;
         Watch();
         StartClockApp();
+        controllers = new ControllerMonitor(showBanner);
+        controllers.Start();
     }
 
     void Banner(string glyph, Color tint, string title, string subtitle, double seconds = 3, BannerAction? action = null) =>

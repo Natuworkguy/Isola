@@ -20,6 +20,9 @@ struct IslandBanner: Identifiable, Equatable {
     var secondAction: BannerAction? = nil
     /// An alarm or timer going off: the icon shakes like a bell until the banner goes.
     var ringing = false
+    /// A controller connection or battery event gets a floating, glowing gamepad.
+    var controller = false
+    var steamController = false
     /// Runs however the banner goes: a button, a tap, its time running out or another banner taking its place.
     var onDismiss: (() -> Void)? = nil
 

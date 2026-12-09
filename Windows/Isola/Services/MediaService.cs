@@ -22,6 +22,7 @@ public sealed class NowPlayer
     public ImageSource? AppIcon { get; }
     public string Title { get; internal set; } = "";
     public string Artist { get; internal set; } = "";
+    public bool IsMusic { get; internal set; }
     public ImageSource? Artwork { get; internal set; }
     public Color Tint { get; internal set; } = Ui.Rgb(180, 180, 180);
     public bool IsPlaying { get; internal set; }
@@ -123,6 +124,7 @@ public sealed class MediaService
         {
             var props = await player.Session.TryGetMediaPropertiesAsync();
             if (props is null) return;
+            player.IsMusic = props.PlaybackType == Windows.Media.MediaPlaybackType.Music;
             player.Title = props.Title ?? "";
             player.Artist = string.IsNullOrEmpty(props.Artist) ? props.AlbumArtist ?? "" : props.Artist;
             var key = $"{player.Title}|{player.Artist}";
