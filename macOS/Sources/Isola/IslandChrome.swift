@@ -56,7 +56,8 @@ struct ExpandedView: View {
             }
             .id(state.tab)
             .transition(.blurFade)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            // min 0: a tab taller than the room left stays in its own space and never pushes the tab bar up
+            .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
             .padding(.horizontal, 30)
             .padding(.bottom, 24)
             .animation(.smooth(duration: 0.35), value: state.tab)

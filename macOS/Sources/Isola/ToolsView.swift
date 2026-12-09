@@ -57,13 +57,22 @@ struct ToolsView: View {
     }
 
     var body: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 4), spacing: 10) {
+        // Compact tiles fit the island; if they ever don't (a bigger text size), they scroll inside the tab rather
+        // than push the tab bar out of place.
+        ViewThatFits(in: .vertical) {
+            grid
+            ScrollView(.vertical, showsIndicators: false) { grid.padding(.vertical, 2) }
+        }
+        .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .center)
+    }
+
+    private var grid: some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 8) {
             ForEach(tools) { tool in
                 ToolTile(title: tool.title, symbol: tool.symbol, colors: tool.colors, keys: tool.keys,
                          action: tool.perform)
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
     }
 
     /// Closes the island first, so it isn't in the way (or in the picture), then does it.
@@ -84,21 +93,27 @@ private struct ToolTile: View {
 
     var body: some View {
         Button(action: action) {
-            VStack(spacing: 7) {
-                RoundedRectangle(cornerRadius: 11, style: .continuous)
+            HStack(spacing: 9) {
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
                     .fill(LinearGradient(colors: colors, startPoint: .top, endPoint: .bottom))
-                    .frame(width: 38, height: 38)
-                    .overlay(Image(systemName: symbol).font(.system(size: 17, weight: .semibold)).foregroundStyle(Color.white))
-                    .shadow(color: colors.last?.opacity(0.45) ?? .clear, radius: hovering ? 8 : 3, y: 2)
-                Text(title).font(.system(size: 11.5, weight: .semibold))
-                Text(keys.isEmpty ? " " : keys)
-                    .font(.system(size: 9.5, weight: .medium, design: .rounded))
-                    .foregroundStyle(Color.white.opacity(0.45))
+                    .frame(width: 30, height: 30)
+                    .overlay(Image(systemName: symbol).font(.system(size: 14, weight: .semibold)).foregroundStyle(Color.white))
+                    .shadow(color: colors.last?.opacity(0.45) ?? .clear, radius: hovering ? 6 : 2, y: 1)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.system(size: 11.5, weight: .semibold)).lineLimit(1)
+                    Text(keys.isEmpty ? "Click" : keys)
+                        .font(.system(size: 9.5, weight: .medium, design: .rounded))
+                        .foregroundStyle(Color.white.opacity(0.45))
+                        .lineLimit(1)
+                }
+                .minimumScaleFactor(0.8)
+                Spacer(minLength: 0)
             }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 10)
-            .background(RoundedRectangle(cornerRadius: 16, style: .continuous)
+            .padding(.horizontal, 9)
+            .frame(maxWidth: .infinity, minHeight: 46, maxHeight: 46)
+            .background(RoundedRectangle(cornerRadius: 13, style: .continuous)
                 .fill(Color.white.opacity(hovering ? 0.13 : 0.06)))
+            .contentShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
             .scaleEffect(hovering ? 1.03 : 1)
         }
         .buttonStyle(.plain)
