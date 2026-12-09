@@ -46,6 +46,10 @@ struct OnboardingView: View {
     @State private var screen = CGPreflightScreenCaptureAccess()
     @State private var atLogin = SMAppService.mainApp.status == .enabled
     @State private var triedShortcut = false
+    @StateObject private var keys = HeldKeys()
+    /// On the last page: put the downloaded installer in the Trash when the tour closes. Ticked unless running
+    /// from the installer's own disk image, which can't be thrown away from inside.
+    @State private var trashInstaller = !InstallerCleanup.runningFromImage
     @AppStorage(Prefs.openWith) private var openWith: OpenWith = .hover
     private let steps = 6
     private let tick = Timer.publish(every: 1.5, on: .main, in: .common).autoconnect()
@@ -114,6 +118,9 @@ struct OnboardingView: View {
             guard step == 1, !triedShortcut else { return }
             withAnimation(.spring(response: 0.45, dampingFraction: 0.7)) { triedShortcut = true }
         }
+        // The big keys follow the real ones while the shortcut page is up: Option alone puts Option down.
+        .onChange(of: step) { _, now in now == 1 ? keys.start() : keys.stop() }
+        .onDisappear { keys.stop() }
         .onReceive(tick) { _ in
             trusted = AXIsProcessTrusted()
             screen = CGPreflightScreenCaptureAccess()
@@ -140,7 +147,12 @@ struct OnboardingView: View {
                     .padding(.horizontal, 10)
             }
             PillButton(title: step == steps - 1 ? "Start using Isola" : "Continue") {
-                step == steps - 1 ? done() : go(step + 1)
+                if step == steps - 1 {
+                    if trashInstaller { InstallerCleanup.run() }
+                    done()
+                } else {
+                    go(step + 1)
+                }
             }
             .keyboardShortcut(.defaultAction)
         }
@@ -194,9 +206,9 @@ struct OnboardingView: View {
             }
             Reveal(delay: 0.24) {
                 HStack(spacing: 14) {
-                    BigKey(symbol: "⌃", label: "control", down: triedShortcut, delay: 0)
-                    BigKey(symbol: "⌥", label: "option", down: triedShortcut, delay: 0.06)
-                    BigKey(symbol: "A", label: "", down: triedShortcut, delay: 0.12)
+                    BigKey(symbol: "⌃", label: "control", held: keys.control, done: triedShortcut)
+                    BigKey(symbol: "⌥", label: "option", held: keys.option, done: triedShortcut)
+                    BigKey(symbol: "A", label: "", held: keys.a, done: triedShortcut)
                     if triedShortcut {
                         Image(systemName: "checkmark.circle.fill")
                             .font(.system(size: 34, weight: .semibold))
@@ -304,6 +316,17 @@ struct OnboardingView: View {
                 .background(Glass(radius: 14))
                 .padding(.top, 26)
             }
+            if !InstallerCleanup.runningFromImage {
+                Reveal(delay: 0.4) {
+                    Toggle(isOn: $trashInstaller) {
+                        Text("Move the Isola installer to the Trash").font(.system(size: 13, weight: .semibold))
+                    }
+                    .toggleStyle(.switch)
+                    .padding(.horizontal, 16).padding(.vertical, 12)
+                    .background(Glass(radius: 14))
+                    .padding(.top, 10)
+                }
+            }
         }
     }
 
@@ -360,35 +383,163 @@ struct OnboardingView: View {
 private struct BigKey: View {
     let symbol: String
     let label: String
-    let down: Bool
-    let delay: Double
-    @State private var pressed = false
+    /// The real key is down right now.
+    let held: Bool
+    /// The shortcut worked: the keys glow green.
+    let done: Bool
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
         ZStack(alignment: .bottomLeading) {
             shape.fill(Color(white: 0.06)).offset(y: 6)
-            shape.fill(LinearGradient(colors: [Color(white: 0.28), Color(white: 0.17)], startPoint: .top, endPoint: .bottom))
-                .overlay(shape.stroke(.white.opacity(0.22), lineWidth: 1))
+            shape.fill(LinearGradient(colors: held ? [Color(white: 0.22), Color(white: 0.13)]
+                                                   : [Color(white: 0.28), Color(white: 0.17)],
+                                      startPoint: .top, endPoint: .bottom))
+                .overlay(shape.stroke(.white.opacity(held ? 0.4 : 0.22), lineWidth: 1))
                 .overlay(alignment: .topTrailing) {
                     Text(symbol).font(.system(size: 30, weight: .semibold, design: .rounded)).padding(14)
                 }
                 .overlay(alignment: .bottomLeading) {
                     Text(label).font(.system(size: 12, weight: .medium)).foregroundStyle(.white.opacity(0.7)).padding(12)
                 }
-                .offset(y: pressed ? 5 : 0)
-                .shadow(color: down ? .green.opacity(0.35) : .clear, radius: 18)
+                .offset(y: held ? 5 : 0)
+                .shadow(color: done ? .green.opacity(0.35) : (held ? .white.opacity(0.18) : .clear), radius: 18)
         }
         .frame(width: label.isEmpty ? 92 : 118, height: 92)
-        .onChange(of: down) { _, now in
-            guard now else { return }
-            DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
-                withAnimation(.spring(response: 0.18, dampingFraction: 0.6)) { pressed = true }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                    withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) { pressed = false }
+        .animation(.spring(response: held ? 0.1 : 0.22, dampingFraction: held ? 0.9 : 0.55), value: held)
+        .animation(.easeOut(duration: 0.3), value: done)
+    }
+}
+
+/// Which of Control, Option and A are down, watched about 60 times a second while the shortcut page shows. The
+/// modifiers come from the window server; A from the shortcut itself (pressed and released), from typing in the
+/// tour's own window, or from the keyboard's state where macOS shares it.
+final class HeldKeys: ObservableObject {
+    @Published private(set) var control = false
+    @Published private(set) var option = false
+    @Published private(set) var a = false
+    private var timer: Timer?
+    private var monitor: Any?
+    private var observers: [NSObjectProtocol] = []
+    private var typedA = false
+    private var shortcutA = false
+
+    func start() {
+        guard timer == nil else { return }
+        let timer = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] _ in self?.poll() }
+        RunLoop.main.add(timer, forMode: .common)
+        self.timer = timer
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp]) { [weak self] event in
+            if event.keyCode == 0 { self?.typedA = event.type == .keyDown }
+            return event
+        }
+        let center = NotificationCenter.default
+        observers = [
+            center.addObserver(forName: .isolaHotKeyPressed, object: nil, queue: .main) { [weak self] _ in
+                self?.shortcutA = true
+                self?.poll()
+            },
+            center.addObserver(forName: .isolaHotKeyReleased, object: nil, queue: .main) { [weak self] _ in
+                self?.shortcutA = false
+                self?.poll()
+            },
+        ]
+    }
+
+    func stop() {
+        timer?.invalidate()
+        timer = nil
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor = nil
+        for observer in observers { NotificationCenter.default.removeObserver(observer) }
+        observers = []
+        typedA = false
+        shortcutA = false
+        control = false
+        option = false
+        a = false
+    }
+
+    private func poll() {
+        let flags = NSEvent.modifierFlags
+        let control = flags.contains(.control)
+        let option = flags.contains(.option)
+        // A release can go missing while the island opens: the shortcut's A only counts while both are held.
+        if shortcutA && !(control && option) { shortcutA = false }
+        let a = typedA || shortcutA || CGEventSource.keyState(.combinedSessionState, key: 0)
+        if control != self.control { self.control = control }
+        if option != self.option { self.option = option }
+        if a != self.a { self.a = a }
+    }
+}
+
+/// The installer, put away once Isola is set up: the Isola disk image, ejected if it's still open, goes to the
+/// Trash. Nothing happens when Isola is running from the disk image itself.
+enum InstallerCleanup {
+    /// Isola was opened straight from its disk image, not copied to Applications first.
+    static var runningFromImage: Bool {
+        let parts = URL(fileURLWithPath: Bundle.main.bundlePath).pathComponents
+        return parts.count > 2 && parts[1] == "Volumes" && parts[2].lowercased().hasPrefix("isola")
+    }
+
+    static func run() {
+        guard !runningFromImage else { return }
+        DispatchQueue.global(qos: .utility).async {
+            var images = mountedImages()
+            if images.isEmpty, let newest = newestDownload() { images = [(newest, [])] }
+            for (image, mounts) in images {
+                for mount in mounts { _ = shell("/usr/bin/hdiutil", ["detach", mount, "-quiet"]) }
+                DispatchQueue.main.async {
+                    NSWorkspace.shared.recycle([image]) { _, _ in }
                 }
             }
         }
+    }
+
+    /// Open disk images of Isola's: each image file, with where its volumes are mounted.
+    private static func mountedImages() -> [(URL, [String])] {
+        guard let data = shell("/usr/bin/hdiutil", ["info", "-plist"]),
+              let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
+              let images = plist["images"] as? [[String: Any]] else { return [] }
+        return images.compactMap { image in
+            guard let path = image["image-path"] as? String else { return nil }
+            let mounts = (image["system-entities"] as? [[String: Any]] ?? []).compactMap { $0["mount-point"] as? String }
+            let file = URL(fileURLWithPath: path)
+            let isIsola = file.lastPathComponent.lowercased().hasPrefix("isola")
+                || mounts.contains { URL(fileURLWithPath: $0).lastPathComponent.lowercased().hasPrefix("isola") }
+            guard isIsola, file.pathExtension.lowercased() == "dmg",
+                  FileManager.default.fileExists(atPath: path) else { return nil }
+            return (file, mounts)
+        }
+    }
+
+    /// The newest Isola disk image in Downloads from the last week, if the image is no longer open.
+    private static func newestDownload() -> URL? {
+        guard let downloads = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first,
+              let files = try? FileManager.default.contentsOfDirectory(
+                at: downloads, includingPropertiesForKeys: [.contentModificationDateKey]) else { return nil }
+        let week = Date().addingTimeInterval(-7 * 24 * 3600)
+        return files
+            .filter { $0.lastPathComponent.lowercased().hasPrefix("isola") && $0.pathExtension.lowercased() == "dmg" }
+            .compactMap { url -> (URL, Date)? in
+                guard let date = try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate,
+                      date > week else { return nil }
+                return (url, date)
+            }
+            .max { $0.1 < $1.1 }?.0
+    }
+
+    private static func shell(_ tool: String, _ arguments: [String]) -> Data? {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: tool)
+        process.arguments = arguments
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        process.standardError = FileHandle.nullDevice
+        do { try process.run() } catch { return nil }
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        return process.terminationStatus == 0 ? data : nil
     }
 }
 
