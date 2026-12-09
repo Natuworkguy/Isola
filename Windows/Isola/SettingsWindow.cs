@@ -256,9 +256,9 @@ sealed class SettingsWindow : Window
         Section("Startup",
             Row("Launch at login", Switch(s.LaunchAtLogin, v => s.LaunchAtLogin = v)),
             Row("Welcome tour", Button("Show the Welcome Tour", WelcomeWindow.Open)));
-        var version = Assembly.GetExecutingAssembly().GetName().Version;
+        Updates();
         Section("About",
-            Row("Isola", Value($"Version {version?.ToString(3) ?? "1.0.0"}")),
+            Row("Isola", Value($"Version {Updater.VersionText}")),
             Row("Made by", Value("Natuworkguy")));
         var quit = new Border
         {
@@ -273,6 +273,54 @@ sealed class SettingsWindow : Window
             found++;
             list.Children.Add(quit);
         }
+    }
+
+    /// <summary>
+    /// Updates: the daily check, Dev builds, and what the last check found, with Update when there's something newer.
+    /// It follows the updater while it's on screen.
+    /// </summary>
+    void Updates()
+    {
+        var s = Settings.Current;
+        var status = new TextBlock
+        {
+            FontSize = 12.5, Foreground = Secondary, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, 9, 12, 9),
+        };
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        var found = new DockPanel { Margin = new Thickness(12, 0, 12, 0), MinHeight = 40 };
+        DockPanel.SetDock(buttons, Dock.Right);
+        found.Children.Add(buttons);
+        found.Children.Add(status);
+        void Paint()
+        {
+            status.Text = Updater.Status.Length == 0 ? $"You have Isola {Updater.VersionText}." : Updater.Status;
+            buttons.Children.Clear();
+            void Add(FrameworkElement b)
+            {
+                if (buttons.Children.Count > 0) b.Margin = new Thickness(8, 0, 0, 0);
+                buttons.Children.Add(b);
+            }
+            if (Updater.Newer is { } newer)
+            {
+                Add(Button("What's New", () => Launch(newer.Page)));
+                var update = (Border)Button(Updater.Updating ? "Updating\u2026" : $"Update to {newer.Label}", Updater.Install);
+                update.Background = Ui.Brush(Accent);
+                Ui.Hover(update, Ui.Brush(Accent), Ui.Brush(Ui.Rgb(64, 156, 255)));
+                update.IsEnabled = !Updater.Updating;
+                Add(update);
+            }
+            Add(Button("Check Now", () => Updater.Check()));
+        }
+        Paint();
+        Action changed = () => Dispatcher.InvokeAsync(Paint);
+        Updater.Changed += changed;
+        found.Unloaded += (_, _) => Updater.Changed -= changed;
+        Section("Updates",
+            Row("Check for a new version every day", Switch(s.CheckUpdates, v => s.CheckUpdates = v)),
+            Row("Dev builds", Switch(Updater.Dev, v => { s.DevUpdates = v; Updater.Check(); })),
+            Caption("Follow the dev branch, where changes land before a release, instead of releases. Dev updates are built on this PC, so they take a few minutes, and the first one installs the .NET 8 SDK if it isn't here."),
+            found);
     }
 
     static string IslandAbout(bool on) => on

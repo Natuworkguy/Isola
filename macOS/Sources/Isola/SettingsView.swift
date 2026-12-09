@@ -999,6 +999,7 @@ struct GeneralSettings: View {
     @State private var loginError: String?
     @AppStorage(Prefs.memoryLimit) private var memoryLimit = 1024
     @AppStorage(Prefs.checkUpdates) private var checkUpdates = true
+    @AppStorage(Prefs.devUpdates) private var devUpdates = false
     @ObservedObject private var updater = Updater.shared
     @AppStorage(Prefs.islandOn) private var islandOn = true
 
@@ -1049,20 +1050,29 @@ struct GeneralSettings: View {
 
             Section("Updates") {
                 Toggle("Check for a new version every day", isOn: $checkUpdates).setting("Check for a new version every day")
-                HStack {
-                    Text(updater.status.isEmpty ? "You have Isola \(Updater.version)." : updater.status)
+                Toggle("Dev builds", isOn: $devUpdates).setting("Dev builds")
+                    .onChange(of: devUpdates) { _, _ in updater.check() }
+                Text("Follow the dev branch, where changes land before a release, instead of releases. Dev updates are built on this Mac, so they take a few minutes and need the Xcode Command Line Tools.")
+                    .font(.caption).foregroundStyle(.secondary)
+                HStack(spacing: 10) {
+                    Text(updater.status.isEmpty ? "You have Isola \(Updater.versionText)." : updater.status)
                         .foregroundStyle(.secondary)
-                    Spacer()
-                    if let newer = updater.newer {
-                        Button("Get \(newer.version)") { NSWorkspace.shared.open(newer.page) }
+                    Spacer(minLength: 10)
+                    Button("Check Now") { updater.check() }.setting("Check Now").disabled(updater.updating)
+                }
+                if let newer = updater.newer {
+                    HStack(spacing: 10) {
+                        Spacer()
+                        Button("What's New") { NSWorkspace.shared.open(newer.page) }
+                        Button(updater.updating ? "Updating…" : "Update to \(newer.label)") { updater.install() }
                             .buttonStyle(.borderedProminent)
+                            .disabled(updater.updating)
                     }
-                    Button("Check Now") { updater.check() }.setting("Check Now")
                 }
             }
 
             Section("About") {
-                LabeledContent("Isola", value: "Version \(Updater.version)")
+                LabeledContent("Isola", value: "Version \(Updater.versionText)")
                 LabeledContent("Made by", value: "Natuworkguy")
                 Button("Show the Welcome Tour") { Onboarding.show() }.setting("Show the Welcome Tour")
             }

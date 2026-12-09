@@ -30,6 +30,8 @@ jobs:
           DMG: "1"
           VERSION: ${{ inputs.version }}
           BUILD_NUMBER: ${{ github.run_number }}
+          # A push to dev makes a dev build, which follows dev in the updater; its commit comes from the checkout.
+          ISOLA_CHANNEL: ${{ github.event_name == 'push' && github.ref == 'refs/heads/dev' && 'dev' || '' }}
           # Hosted runners have no persistent signing certificate. These builds
           # remain ad-hoc until a protected release-signing identity is configured.
           SIGNING_IDENTITY: "-"
@@ -61,6 +63,7 @@ jobs:
         shell: pwsh
         env:
           VERSION: ${{ inputs.version }}
+          ISOLA_CHANNEL: ${{ github.event_name == 'push' && github.ref == 'refs/heads/dev' && 'dev' || '' }}
         run: ./Windows/build.ps1 -Runtime win-${{ matrix.arch }} -Version "$env:VERSION" -Installer
       - uses: actions/upload-artifact@v4
         with:

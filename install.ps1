@@ -11,7 +11,8 @@
     rights and adds Isola to the Start menu with an uninstaller in Settings, Apps. Where the release has none (or with
     -Dev), it builds Isola from source instead, first installing the .NET 8 SDK for this user if the PC lacks it, and
     puts Isola.exe in %LOCALAPPDATA%\Programs\Isola with a Start menu shortcut. Then it starts Isola. Running it again
-    updates.
+    updates, and Isola's own updater runs it for you. A build from source is stamped with its commit, and from -Dev as a
+    dev build, so the updater knows what to follow.
 #>
 param([switch]$Dev, [switch]$Uninstall)
 $ErrorActionPreference = 'Stop'
@@ -74,7 +75,16 @@ try {
         }
         Write-Host "Downloading Isola's source ($Branch)."
         $zip = Join-Path $tmp 'source.zip'
-        Invoke-WebRequest -UseBasicParsing -Uri "https://github.com/$Repo/archive/refs/heads/$Branch.zip" -OutFile $zip
+        # The branch's newest commit, so the build can say which one it is; without it, the branch as it is.
+        $sha = ''
+        try { $sha = [string](Invoke-RestMethod -UseBasicParsing -Uri "https://api.github.com/repos/$Repo/branches/$Branch" -Headers @{ 'User-Agent' = 'Isola-installer' }).commit.sha } catch { }
+        if ($sha -match '^[0-9a-f]{40}$') {
+            Invoke-WebRequest -UseBasicParsing -Uri "https://github.com/$Repo/archive/$sha.zip" -OutFile $zip
+            $env:ISOLA_COMMIT = $sha
+        } else {
+            Invoke-WebRequest -UseBasicParsing -Uri "https://github.com/$Repo/archive/refs/heads/$Branch.zip" -OutFile $zip
+        }
+        if ($Dev) { $env:ISOLA_CHANNEL = 'dev' }
         Expand-Archive -Path $zip -DestinationPath $tmp -Force
         $src = Get-ChildItem -Path $tmp -Directory -Filter 'Isola-*' | Select-Object -First 1
         if (-not $src) { throw "Could not unpack Isola's source." }

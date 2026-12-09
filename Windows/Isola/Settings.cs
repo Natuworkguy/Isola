@@ -110,6 +110,11 @@ public sealed class Settings
     /// <summary>The welcome tour has been seen (it shows the first time Isola starts).</summary>
     public bool Onboarded { get; set; }
 
+    /// <summary>Looks for a new version once a day.</summary>
+    public bool CheckUpdates { get; set; } = true;
+    /// <summary>Updates from the dev branch rather than releases; unset, on for a copy installed from dev.</summary>
+    public bool? DevUpdates { get; set; }
+
     // Other
     public bool NotifyLinks { get; set; } = true;
     public bool ActivityLinks { get; set; } = true;

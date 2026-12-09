@@ -3,6 +3,7 @@
 #   UNIVERSAL=1   arm64 + x86_64
 #   VERSION=1.2.0 stamps the version into Info.plist (BUILD_NUMBER sets the build number, default 1)
 #   ZIP=1         also writes build/Isola-macOS.zip, ready to share
+#   ISOLA_COMMIT=<sha> and ISOLA_CHANNEL=dev  what the updater compares against (the commit defaults to this clone's)
 #   DMG=1         also writes build/Isola-macOS.dmg, the installer: open it and drag Isola to Applications
 #   SIGNING_IDENTITY  certificate name or SHA-1 (default: Isola Signing). See SIGNING.md.
 #                    Use "-" explicitly for ad-hoc builds, which cannot retain permissions across updates.
@@ -98,6 +99,13 @@ if [ -n "${VERSION:-}" ]; then
     /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" "$APP/Contents/Info.plist"
     /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${BUILD_NUMBER:-1}" "$APP/Contents/Info.plist"
 fi
+# What the updater compares against: the commit this was built from (ISOLA_COMMIT, or this clone's), and
+# ISOLA_CHANNEL=dev for a build of the dev branch, which starts it following dev.
+COMMIT="${ISOLA_COMMIT:-}"
+if [ -z "$COMMIT" ] && [ -e ../.git ]; then COMMIT="$(git -C .. rev-parse HEAD 2>/dev/null || true)"; fi
+[[ "$COMMIT" =~ ^[0-9a-fA-F]{7,40}$ ]] || COMMIT=""
+if [ -n "$COMMIT" ]; then /usr/libexec/PlistBuddy -c "Add :IsolaCommit string $COMMIT" "$APP/Contents/Info.plist"; fi
+if [[ "${ISOLA_CHANNEL:-}" =~ ^[a-z]+$ ]]; then /usr/libexec/PlistBuddy -c "Add :IsolaChannel string $ISOLA_CHANNEL" "$APP/Contents/Info.plist"; fi
 cp Resources/AppIcon.icns Resources/MenuIcon.png Resources/MenuIcon@2x.png Resources/Welcome.mp4 Resources/Tour-*.jpg "$APP/Contents/Resources/"
 
 if ! build_adapter; then

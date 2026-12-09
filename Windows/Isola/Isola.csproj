@@ -36,4 +36,14 @@
     <EmbeddedResource Include="../../macOS/Resources/Welcome.mp4" LogicalName="Welcome.mp4" />
   </ItemGroup>
 
+  <!--
+    What the updater compares against: the commit this was built from, and "dev" for a build of the dev branch, which
+    starts it following dev. install.ps1 and CI set ISOLA_COMMIT and ISOLA_CHANNEL; a build from a clone without them
+    still has its commit, which .NET adds to the version.
+  -->
+  <ItemGroup>
+    <AssemblyMetadata Include="IsolaCommit" Value="$(ISOLA_COMMIT)" Condition="'$(ISOLA_COMMIT)' != ''" />
+    <AssemblyMetadata Include="IsolaChannel" Value="$(ISOLA_CHANNEL)" Condition="'$(ISOLA_CHANNEL)' != ''" />
+  </ItemGroup>
+
 </Project>

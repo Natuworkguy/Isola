@@ -49,6 +49,7 @@ static class Hub
         // The tools' shortcuts, and calls in the island.
         Tools.Start();
         CallControls.Shared.Start();
+        Updater.Start();
         // The welcome tour, the first time, once the island has settled in.
         if (!Settings.Current.Onboarded) Tools.After(1.2, WelcomeWindow.Open);
         await Media.StartAsync();

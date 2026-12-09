@@ -73,6 +73,8 @@ enum Prefs {
     static let toolMenuBar = "tool.menuBar"
     static let liveCalls = "live.calls"
     static let checkUpdates = "checkUpdates"
+    /// Updates from the dev branch rather than releases; on to begin with for a copy installed from dev.
+    static let devUpdates = "devUpdates"
     static let onboarded = "onboarded"
 
     static func registerDefaults() {
@@ -145,6 +147,7 @@ enum Prefs {
             toolMenuBar: false,
             liveCalls: true,
             checkUpdates: true,
+            devUpdates: Updater.channel == "dev",
             onboarded: false,
         ]
         for tab in IslandTab.allCases { defaults[tab.prefKey] = true }

@@ -8,7 +8,8 @@
 # Installs the latest release's Isola.app. Where there is none (or with --dev), it builds Isola from source instead,
 # first installing the Xcode Command Line Tools if this Mac does not have them. Isola goes in /Applications (or
 # ~/Applications without permission to write there), cleared to open without the "unidentified developer" prompt, and
-# starts. Running it again updates.
+# starts. Running it again updates, and Isola's own updater runs it for you (with ISOLA_DEST set to the folder Isola is in).
+# A build from source is stamped with its commit, and from --dev as a dev build, so the updater knows what to follow.
 set -euo pipefail
 REPO="Natuworkguy/Isola"
 BRANCH="main"; DEV=""
@@ -33,7 +34,7 @@ if [ "${major:-0}" -lt 14 ]; then
   exit 1
 fi
 
-DEST="/Applications"; [ -w "$DEST" ] || DEST="$HOME/Applications"
+DEST="${ISOLA_DEST:-/Applications}"; [ -w "$DEST" ] || DEST="$HOME/Applications"
 quit_isola() { osascript -e 'tell application "Isola" to quit' >/dev/null 2>&1 || true; sleep 1; pkill -x Isola 2>/dev/null || true; }
 
 if [ -n "${UNINSTALL:-}" ]; then
@@ -73,7 +74,15 @@ if [ -z "$app" ]; then
     say "The Command Line Tools are installed."
   fi
   say "Downloading Isola's source ($BRANCH)."
-  curl -fsSL "https://github.com/$REPO/archive/refs/heads/$BRANCH.tar.gz" | tar -xz -C "$tmp"
+  # The branch's newest commit, so the build can say which one it is; without it, the branch as it is.
+  sha="$(curl -fsSL -H "Accept: application/vnd.github.sha" "https://api.github.com/repos/$REPO/commits/$BRANCH" 2>/dev/null || true)"
+  if [[ "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+    curl -fsSL "https://github.com/$REPO/archive/$sha.tar.gz" | tar -xz -C "$tmp"
+    export ISOLA_COMMIT="$sha"
+  else
+    curl -fsSL "https://github.com/$REPO/archive/refs/heads/$BRANCH.tar.gz" | tar -xz -C "$tmp"
+  fi
+  if [ -n "$DEV" ]; then export ISOLA_CHANNEL="dev"; fi
   src="$(find "$tmp" -maxdepth 1 -type d -name 'Isola-*' | head -1)"
   [ -n "$src" ] || { say "Could not unpack Isola's source."; exit 1; }
   say "Building Isola. The first build takes a few minutes."

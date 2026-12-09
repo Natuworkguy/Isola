@@ -39,6 +39,7 @@ enum SettingsIndex {
             .init(title: "Launch at login", page: .general, section: "Startup", keywords: "start startup open boot"),
             .init(title: "Memory limit", page: .general, section: "Memory", keywords: "ram cache restart slow"),
             .init(title: "Check for a new version every day", page: .general, section: "Updates", keywords: "update automatic"),
+            .init(title: "Dev builds", page: .general, section: "Updates", keywords: "update dev branch beta latest source"),
             .init(title: "Check Now", page: .general, section: "Updates", keywords: "update version new"),
             .init(title: "Show the Welcome Tour", page: .general, section: "About", keywords: "onboarding tour help intro"),
 
