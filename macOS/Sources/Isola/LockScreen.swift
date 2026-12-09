@@ -2,10 +2,11 @@ import AppKit
 import Combine
 import UserNotifications
 
-/// Live Activities from other apps (Flash's, through flash-isola) on the lock screen. The Mac lets no app draw
-/// there, but notifications show, so while the screen is locked each such activity is one quiet notification, updated
-/// in place as it goes: what it is doing, the step it is on, how far along. When it ends, its notification says so
-/// and stays; unlocking clears them all, since the island is back.
+/// Live Activities from other apps (Flash's, through flash-isola) on the lock screen. While the screen is locked,
+/// each such activity is a card under the clock in the style picked in Settings, updated as it goes: what it is
+/// doing, the step it is on, how far along. macOS hides a notification's text while locked, so the cards are drawn
+/// by Isola itself (LockScreenOverlay). Where that can't work, or the style is Notifications, each is one quiet
+/// notification instead, updated in place. When one ends it says so and stays; unlocking clears them all.
 final class LockScreen: NSObject, ObservableObject {
     static let shared = LockScreen()
 
@@ -26,8 +27,15 @@ final class LockScreen: NSObject, ObservableObject {
     @Published private(set) var lastSeen = ""
     /// Whether Try it is waiting for the Mac to be locked.
     @Published private(set) var trying = false
+    /// Try it with a card style: the sample shows the next time the Mac locks, if that is soon.
+    private var sampleArmed = false
+    /// Cards of activities that ended while locked, saying they finished, until unlock.
+    private var endedCards: [String: LockItem] = [:]
+    private var sampleTimer: Timer?
 
     private var enabled: Bool { UserDefaults.standard.bool(forKey: Prefs.lockScreen) }
+    /// Cards over the lock screen, rather than notifications: the style asks for them and macOS lets Isola draw there.
+    var usesCards: Bool { LockStyle.current != .notifications && LockScreenOverlay.shared.available }
     private var center: UNUserNotificationCenter { .current() }
 
     func start() {
@@ -53,7 +61,7 @@ final class LockScreen: NSObject, ObservableObject {
                 guard let self, self.enabled != self.wasEnabled else { return }
                 self.wasEnabled = self.enabled
                 if self.enabled {
-                    self.askOnce()
+                    if !self.usesCards { self.askOnce() }
                     self.changed(AppState.shared.activities)
                 } else {
                     self.clear()
@@ -61,7 +69,7 @@ final class LockScreen: NSObject, ObservableObject {
             }
         // Asked as Isola starts, with the Mac in use: not when the first activity comes, which may be just before
         // the screen locks, with the question waiting unseen behind it.
-        if enabled { askOnce() } else { check() }
+        if enabled && !usesCards { askOnce() } else { check() }
     }
 
     /// What the Mac lets Isola do now, for Settings.
@@ -75,6 +83,17 @@ final class LockScreen: NSObject, ObservableObject {
     /// A sample, a few seconds from now: time to lock the Mac and see it there, as Flash's progress would be.
     func tryIt() {
         trying = true
+        if usesCards {
+            // Shows over the lock screen as soon as the Mac locks, if within the minute.
+            sampleArmed = true
+            sampleTimer?.invalidate()
+            sampleTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: false) { [weak self] _ in
+                guard let self, !self.locked else { return }
+                self.sampleArmed = false
+                self.trying = false
+            }
+            return
+        }
         askOnce(force: true) { [weak self] in
             DispatchQueue.main.asyncAfter(deadline: .now() + 6) {
                 guard let self else { return }
@@ -105,11 +124,38 @@ final class LockScreen: NSObject, ObservableObject {
 
     @objc private func didUnlock() {
         locked = false
+        if sampleArmed {
+            sampleArmed = false
+            trying = false
+        }
         clear()
     }
 
-    /// Every lock-screen notification of Isola's, gone.
+    /// The sample Try it shows: Flash's progress, moving through its steps while you look.
+    private var sampleStep = 1
+
+    private func sampleCard() -> LockItem {
+        let steps = ["Fetch the code", "Run the tests", "Build the app", "Ship it"]
+        let index = min(sampleStep, steps.count) - 1
+        return LockItem(id: "isola.sample", title: "Flash", symbol: "bolt.fill", tint: .orange,
+                        body: "Step \(index + 1) of \(steps.count): \(steps[index])",
+                        progress: Double(index) / Double(steps.count), finished: sampleStep > steps.count)
+    }
+
+    private func advanceSample() {
+        guard sampleArmed, locked else { return }
+        sampleStep += 1
+        changed(AppState.shared.activities)
+        if sampleStep <= 4 {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in self?.advanceSample() }
+        }
+    }
+
+    /// Every lock-screen card and notification of Isola's, gone.
     private func clear() {
+        LockScreenOverlay.shared.hide()
+        endedCards = [:]
+        shownCards = [:]
         let ids = shown.keys.map { Self.prefix + $0 }
         center.removeDeliveredNotifications(withIdentifiers: ids)
         center.getDeliveredNotifications { delivered in
@@ -124,7 +170,11 @@ final class LockScreen: NSObject, ObservableObject {
         let linked = activities.filter { ActivityLink.ids.contains($0.id) }
         // Asked once, while the Mac is in use: never with a prompt waiting behind the lock screen.
         if !locked {
-            if !linked.isEmpty { askOnce() }
+            if !linked.isEmpty && !usesCards { askOnce() }
+            return
+        }
+        if usesCards {
+            showCards(linked)
             return
         }
         for activity in linked {
@@ -148,6 +198,31 @@ final class LockScreen: NSObject, ObservableObject {
     }
 
     private static let finished = "Finished."
+
+    /// The cards over the lock screen: each running activity, then each that ended while locked, and Try it's sample.
+    private func showCards(_ linked: [LiveActivity]) {
+        var items = linked.map(LockItem.init)
+        for (id, card) in shownCards where id != "isola.sample" && endedCards[id] == nil
+            && !linked.contains(where: { $0.id == id }) {
+            var done = card
+            done.finished = true
+            endedCards[id] = done
+        }
+        items += endedCards.values.sorted { $0.title < $1.title }
+        if sampleArmed {
+            if !shownCards.keys.contains("isola.sample") {
+                sampleStep = 1
+                DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in self?.advanceSample() }
+            }
+            items.append(sampleCard())
+            trying = false
+        }
+        shownCards = Dictionary(items.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        lastSeen = items.isEmpty ? lastSeen : "Showed \(items.count) card\(items.count == 1 ? "" : "s") on the lock screen at \(Self.time())."
+        if items.isEmpty { LockScreenOverlay.shared.hide() } else { LockScreenOverlay.shared.show(items) }
+    }
+
+    private var shownCards: [String: LockItem] = [:]
 
     /// What a notification says of ACTIVITY: its subtitle, then the step it is on and how many are done, or the
     /// latest of a conversation.

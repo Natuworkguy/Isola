@@ -106,12 +106,18 @@ struct SettingsView: View {
     @State private var query = ""
     @Namespace private var selection
 
-    private var pages: [SettingsPage] {
-        let q = query.trimmingCharacters(in: .whitespaces).lowercased()
-        guard !q.isEmpty else { return SettingsPage.allCases }
-        return SettingsPage.allCases.filter {
-            "\($0.title) \($0.blurb) \($0.keywords)".lowercased().contains(q)
-        }
+    @State private var picked: String?
+
+    private var searching: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
+
+    /// The settings themselves that match the search, best first (not the pages they are on).
+    private var results: [SettingEntry] { SettingsIndex.search(query) }
+
+    /// Opens ENTRY's page, scrolls to it and lights it up.
+    private func open(_ entry: SettingEntry) {
+        picked = entry.title
+        withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) { page = entry.page }
+        SettingsFocus.shared.show(entry)
     }
 
     var body: some View {
@@ -144,7 +150,8 @@ struct SettingsView: View {
 
             HStack(spacing: 6) {
                 Image(systemName: "magnifyingglass").font(.system(size: 12)).foregroundStyle(.secondary)
-                TextField("Search", text: $query).textFieldStyle(.plain).font(.system(size: 13))
+                TextField("Search settings", text: $query).textFieldStyle(.plain).font(.system(size: 13))
+                    .onSubmit { if let first = results.first { open(first) } }
                 if !query.isEmpty {
                     Button { query = "" } label: { Image(systemName: "xmark.circle.fill") }
                         .buttonStyle(.plain).foregroundStyle(.tertiary)
@@ -158,15 +165,20 @@ struct SettingsView: View {
 
             ScrollView {
                 VStack(spacing: 2) {
-                    ForEach(pages) { item in row(item) }
-                    if pages.isEmpty {
-                        Text("Nothing matches “\(query)”.")
-                            .font(.callout).foregroundStyle(.secondary)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, 10).padding(.top, 6)
+                    if searching {
+                        ForEach(results) { result($0) }
+                        if results.isEmpty {
+                            Text("No setting matches “\(query)”.")
+                                .font(.callout).foregroundStyle(.secondary)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.horizontal, 10).padding(.top, 6)
+                        }
+                    } else {
+                        ForEach(SettingsPage.allCases) { item in row(item) }
                     }
                 }
                 .padding(.horizontal, 10)
+                .animation(.easeOut(duration: 0.15), value: query)
             }
             .scrollIndicators(.never)
 
@@ -183,9 +195,40 @@ struct SettingsView: View {
             .padding(.horizontal, 18)
             .padding(.vertical, 14)
         }
-        .onChange(of: query) { _, _ in
-            if let first = pages.first, !pages.contains(page) { page = first }
+        .onChange(of: query) { _, _ in picked = nil }
+    }
+
+    /// A setting found by the search: its name, and the page and section it is in.
+    private func result(_ entry: SettingEntry) -> some View {
+        let chosen = picked == entry.title
+        return Button { open(entry) } label: {
+            HStack(alignment: .top, spacing: 10) {
+                SettingsIcon(page: entry.page, size: 22, filled: chosen)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(entry.title)
+                        .font(.system(size: 12.5, weight: chosen ? .semibold : .regular))
+                        .foregroundStyle(.primary)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                    Text("\(entry.page.title) › \(entry.section)")
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
+            .contentShape(Rectangle())
+            .background {
+                if chosen {
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(Color.primary.opacity(0.08))
+                        .matchedGeometryEffect(id: "chosen", in: selection)
+                }
+            }
         }
+        .buttonStyle(.plain)
     }
 
     private func row(_ item: SettingsPage) -> some View {
@@ -249,6 +292,7 @@ struct SettingsView: View {
                 }
             }
             .scrollContentBackground(.hidden)
+            .settingsScroll()
             .id(page)
             .transition(.opacity.combined(with: .offset(y: 6)))
         }
@@ -369,8 +413,8 @@ struct TraySettings: View {
     var body: some View {
         Form {
             Section("Dragging") {
-                Toggle("Open when dragging files toward it", isOn: $expandOnFileDrag)
-                Toggle("Shake a dragged file to bring up the Basket", isOn: $shakeBasket)
+                Toggle("Open when dragging files toward it", isOn: $expandOnFileDrag).setting("Open when dragging files toward it")
+                Toggle("Shake a dragged file to bring up the Basket", isOn: $shakeBasket).setting("Shake a dragged file to bring up the Basket")
                 Text("The tray takes files, and things that aren't files yet: a message out of Mail, a picture from a web page or Photos.")
                     .font(.caption).foregroundStyle(.secondary)
             }
@@ -391,7 +435,7 @@ struct TraySettings: View {
                     }
                 }
                 HStack {
-                    Button("Add Folder…") { watched.choose() }
+                    Button("Add Folder…") { watched.choose() }.setting("Add a watched folder")
                     if !watched.folders.contains(FileActions.downloads) {
                         Button("Watch Downloads") { watched.add(FileActions.downloads) }
                     }
@@ -421,24 +465,24 @@ struct ToolSettings: View {
     var body: some View {
         Form {
             Section("The Ring") {
-                tool("Ring of tools around the pointer", keys: Shortcuts.Action.ring.label, isOn: $ring)
+                tool("Ring of tools around the pointer", keys: Shortcuts.Action.ring.label, isOn: $ring).setting("Ring of tools around the pointer")
                 Text("Capture, copy text, dictate, pick a colour, open the tray or the clipboard, snap a window. Click one or press its number.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section("Screen") {
-                tool("Capture an area and mark it up", keys: Shortcuts.Action.capture.label, isOn: $capture)
-                tool("Copy the text in an area", keys: Shortcuts.Action.captureText.label, isOn: $captureText)
+                tool("Capture an area and mark it up", keys: Shortcuts.Action.capture.label, isOn: $capture).setting("Capture an area and mark it up")
+                tool("Copy the text in an area", keys: Shortcuts.Action.captureText.label, isOn: $captureText).setting("Copy the text in an area")
                 Text("The first time, macOS asks to let Isola record the screen. Text is read on this Mac.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section("Dictation") {
-                tool("Dictate anywhere (again to stop)", keys: Shortcuts.Action.dictate.label, isOn: $dictate)
-                Toggle("Type it where I was", isOn: $dictatePastes).disabled(!dictate)
+                tool("Dictate anywhere (again to stop)", keys: Shortcuts.Action.dictate.label, isOn: $dictate).setting("Dictate anywhere (again to stop)")
+                Toggle("Type it where I was", isOn: $dictatePastes).disabled(!dictate).setting("Type it where I was")
                 Text("What you say shows in the island as you say it, and goes on the clipboard. Typing it for you needs Accessibility.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section("Windows") {
-                Toggle("Snap windows from the keyboard", isOn: $snap)
+                Toggle("Snap windows from the keyboard", isOn: $snap).setting("Snap windows from the keyboard")
                 if snap {
                     Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 6) {
                         keysRow("Halves", "⌃⌥ ← → ↑ ↓")
@@ -458,12 +502,12 @@ struct ToolSettings: View {
                 }
             }
             Section("Calls") {
-                tool("Call timer, Mute and Leave in Zoom, Teams, FaceTime", keys: Shortcuts.Action.mute.label, isOn: $calls)
+                tool("Call timer, Mute and Leave in Zoom, Teams, FaceTime", keys: Shortcuts.Action.mute.label, isOn: $calls).setting("Call timer, Mute and Leave in Zoom, Teams, FaceTime")
                 Text("The shortcut mutes the Mac's own microphone, so it works whatever the app.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section("Menu bar") {
-                Toggle("Hide menu bar icons behind a chevron", isOn: $menuBar)
+                Toggle("Hide menu bar icons behind a chevron", isOn: $menuBar).setting("Hide menu bar icons behind a chevron")
                 Text("⌘-drag icons to the left of Isola's divider to hide them; the chevron shows them for 15 seconds.")
                     .font(.caption).foregroundStyle(.secondary)
             }
@@ -521,16 +565,16 @@ struct DisplaySettings: View {
     var body: some View {
         Form {
             Section("Where") {
-                Toggle("Hide in full-screen apps and videos", isOn: $hideInFullScreen)
+                Toggle("Hide in full-screen apps and videos", isOn: $hideInFullScreen).setting("Hide in full-screen apps and videos")
                 Picker("Show island on", selection: $display) {
                     ForEach(DisplayChoice.allCases) { Text($0.title).tag($0) }
-                }
+                }.setting("Show island on")
                 Picker("Style", selection: $style) {
                     ForEach(IslandStyle.allCases) { Text($0.title).tag($0) }
-                }
+                }.setting("Island style")
                 Picker("This Mac has Apple's Dynamic Island", selection: $appleIsland) {
                     ForEach(AppleIsland.allCases) { Text($0.title).tag($0) }
-                }
+                }.setting("This Mac has Apple's Dynamic Island")
                 Text("On a MacBook with Apple's own Dynamic Island, Isola's island goes round its camera as a capsule, the same shape, and keeps out of sight when it has nothing to show, so Apple's is the one you see. Automatic tells it by the camera cutout's size.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -539,8 +583,8 @@ struct DisplaySettings: View {
             Section("Look") {
                 Picker("Material", selection: $material) {
                     ForEach(IslandMaterial.allCases) { Text($0.title).tag($0) }
-                }
-                Toggle("Tint with album artwork", isOn: $artTint)
+                }.setting("Island material")
+                Toggle("Tint with album artwork", isOn: $artTint).setting("Tint with album artwork")
                 Text("Both materials work in every style: Dynamic Glass or solid black, floating in the menu bar or attached to the top edge. Around a MacBook's camera notch the closed island stays black, to blend with the notch.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -549,11 +593,11 @@ struct DisplaySettings: View {
             Section("No notch (iMac, Studio Display, external monitors)") {
                 Picker("When idle", selection: $idleBehavior) {
                     ForEach(IdleBehavior.allCases) { Text($0.title).tag($0) }
-                }
-                slider("Idle width", value: $idleWidth, range: 80...260)
-                slider("Idle height", value: $idleHeight, range: 20...44)
-                slider("Gap from the top edge", value: $floatingGap, range: 0...12)
-                slider("Overhang below the menu bar", value: $menuOverhang, range: 0...20)
+                }.setting("When idle")
+                slider("Idle width", value: $idleWidth, range: 80...260).setting("Idle width")
+                slider("Idle height", value: $idleHeight, range: 20...44).setting("Idle height")
+                slider("Gap from the top edge", value: $floatingGap, range: 0...12).setting("Gap from the top edge")
+                slider("Overhang below the menu bar", value: $menuOverhang, range: 0...20).setting("Overhang below the menu bar")
             }
         }
         .formStyle(.grouped)
@@ -598,7 +642,7 @@ struct OpeningSettings: View {
     var body: some View {
         Form {
             Section("Opening") {
-                Toggle("Live Activities only", isOn: $activitiesOnly)
+                Toggle("Live Activities only", isOn: $activitiesOnly).setting("Live Activities only")
                 Text(activitiesOnly
                      ? "The island never opens. It shows Live Activities and banners as they happen, and nothing in between."
                      : "Turn on to never open the island, and only show Live Activities and banners.")
@@ -606,11 +650,11 @@ struct OpeningSettings: View {
                     .foregroundStyle(.secondary)
                 Picker("Open the island by", selection: $openWith) {
                     ForEach(OpenWith.allCases) { Text($0.title).tag($0) }
-                }
+                }.setting("Open the island by")
                 .disabled(activitiesOnly)
                 Picker("Open when the pointer is", selection: $hoverArea) {
                     ForEach(HoverArea.allCases) { Text($0.title).tag($0) }
-                }
+                }.setting("Open when the pointer is")
                 .disabled(openWith == .click || activitiesOnly)
                 HStack {
                     Text("Hover delay")
@@ -621,20 +665,21 @@ struct OpeningSettings: View {
                         .frame(width: 52, alignment: .trailing)
                 }
                 .disabled(openWith != .hover || activitiesOnly)
-                Toggle("Clicking it opens it too", isOn: $clickOpens)
+                .setting("Hover delay")
+                Toggle("Clicking it opens it too", isOn: $clickOpens).setting("Clicking it opens it too")
                     .disabled(openWith == .click || activitiesOnly)
                 if openWith != .click && !clickOpens {
                     Text("A click on the closed island goes through to whatever is under it.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
-                Toggle("Haptic tap when it opens", isOn: $haptics)
+                Toggle("Haptic tap when it opens", isOn: $haptics).setting("Haptic tap when it opens")
             }
 
             ShortcutSettings()
 
             Section("Media") {
-                Toggle("Show the words of the song as it plays", isOn: $lyrics)
+                Toggle("Show the words of the song as it plays", isOn: $lyrics).setting("Show the words of the song as it plays")
                 Text("The line being sung shows under the artist. Isola asks LRCLIB, a free lyrics library, for the song's words, sending only its title, artist and length.")
                     .font(.caption).foregroundStyle(.secondary)
             }
@@ -674,15 +719,15 @@ struct ActivitySettings: View {
     var body: some View {
         Form {
             Section("Live Activities") {
-                Toggle("Volume", isOn: $liveVolume)
-                Toggle("Brightness", isOn: $liveBrightness)
-                Toggle("Charging and low battery", isOn: $liveCharging)
-                Toggle("Bluetooth devices connecting, with their battery, and running low", isOn: $liveHeadphones)
-                Button("Preview Steam Controller") { SteamDevices.preview() }
+                Toggle("Volume", isOn: $liveVolume).setting("Volume")
+                Toggle("Brightness", isOn: $liveBrightness).setting("Brightness")
+                Toggle("Charging and low battery", isOn: $liveCharging).setting("Charging and low battery")
+                Toggle("Bluetooth devices connecting, with their battery, and running low", isOn: $liveHeadphones).setting("Bluetooth devices connecting, with their battery, and running low")
+                Button("Preview Steam Controller") { SteamDevices.preview() }.setting("Preview Steam Controller")
                 Text("Valve receivers get Steam styling. Test haptics appears only when the controller driver exposes a motor; receiver presence does not mean the controller is powered on.")
                     .font(.caption).foregroundStyle(.secondary)
-                Toggle("Drives, with an Eject button", isOn: $liveDrives)
-                Toggle("VPN connecting and disconnecting", isOn: $liveVPN)
+                Toggle("Drives, with an Eject button", isOn: $liveDrives).setting("Drives, with an Eject button")
+                Toggle("VPN connecting and disconnecting", isOn: $liveVPN).setting("VPN connecting and disconnecting")
                 Text("Headphones need Bluetooth permission the first time.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -692,7 +737,7 @@ struct ActivitySettings: View {
             MoreActivitySettings()
 
             Section("macOS volume and brightness overlay") {
-                Toggle("Hide it and show only Isola's bar", isOn: $hideSystemHUD)
+                Toggle("Hide it and show only Isola's bar", isOn: $hideSystemHUD).setting("Hide it and show only Isola's bar")
                     .disabled(!liveVolume && !liveBrightness)
                 if hideSystemHUD && mediaKeys.needsPermission {
                     HStack {
@@ -726,6 +771,7 @@ struct NotifySettings: View {
     @AppStorage(Prefs.activityLinks) private var activityLinks = true
     @AppStorage(Prefs.activitiesOnly) private var activitiesOnly = false
     @AppStorage(Prefs.lockScreen) private var lockScreen = true
+    @AppStorage(Prefs.lockStyle) private var lockStyle: LockStyle = .island
     @ObservedObject private var lock = LockScreen.shared
     @AppStorage(Prefs.liveVolume) private var liveVolume = true
     @AppStorage(Prefs.liveBrightness) private var liveBrightness = true
@@ -736,17 +782,20 @@ struct NotifySettings: View {
     @AppStorage(Prefs.liveDrives) private var liveDrives = true
     @AppStorage(Prefs.liveVPN) private var liveVPN = true
 
+    /// Cards are drawn over the lock screen; otherwise macOS notifications carry it.
+    private var cards: Bool { lockStyle != .notifications && LockScreenOverlay.shared.available }
+
     var body: some View {
         Form {
             Section("Notifications") {
-                Toggle("Show banners from other apps and scripts", isOn: $notifyLinks)
+                Toggle("Show banners from other apps and scripts", isOn: $notifyLinks).setting("Show banners from other apps and scripts")
                 Text("Anything can show a banner in the island by opening an isola://notify link, for example:")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Text(verbatim: "open -g \"isola://notify?title=Done&text=Build%20finished&color=green\"")
                     .font(.system(.caption, design: .monospaced))
                     .textSelection(.enabled)
-                Toggle("Let apps and scripts show Live Activities", isOn: $activityLinks)
+                Toggle("Let apps and scripts show Live Activities", isOn: $activityLinks).setting("Let apps and scripts show Live Activities")
                 Text("An isola://activity link starts a Live Activity with a checklist that updates in place, and ends it:")
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -756,13 +805,26 @@ struct NotifySettings: View {
             }
 
             Section("Lock screen") {
-                Toggle("Show Live Activities on the lock screen", isOn: $lockScreen)
-                Text("While the Mac is locked, each Live Activity from an app or script (like Flash at work) is a notification that updates as it goes, and says when it finished. Unlocking clears them, and so does turning this off. It is in the menu bar menu too.")
+                Toggle("Show Live Activities on the lock screen", isOn: $lockScreen).setting("Show Live Activities on the lock screen")
+                Text(cards
+                     ? "While the Mac is locked, each Live Activity from an app or script (like Flash at work) is a card under the clock that updates as it goes, and says when it finished. macOS hides the text of notifications while locked, so Isola draws these itself. Unlocking clears them, and so does turning this off. It is in the menu bar menu too."
+                     : "While the Mac is locked, each Live Activity from an app or script (like Flash at work) is a notification that updates as it goes, and says when it finished. Unlocking clears them, and so does turning this off. It is in the menu bar menu too.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 if lockScreen {
+                    Picker("Style", selection: $lockStyle) {
+                        ForEach(LockStyle.allCases) { Text($0.title).tag($0) }
+                    }
+                    .setting("Lock screen style")
+                    LockCardPreview(style: lockStyle)
+                        .frame(height: 150)
+                        .padding(.vertical, 4)
+                    Text(lockStyle == .notifications || LockScreenOverlay.shared.available ? lockStyle.blurb
+                         : "This Mac doesn't let Isola draw over the lock screen, so notifications show instead.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                     HStack {
-                        if lock.allowed == false {
+                        if !cards && lock.allowed == false {
                             Label("Notifications are off for Isola, so nothing can show while locked.",
                                   systemImage: "exclamationmark.triangle")
                                 .font(.caption)
@@ -770,13 +832,16 @@ struct NotifySettings: View {
                             Spacer()
                             Button("Open System Settings") { lock.openSystemSettings() }
                         } else {
-                            Text(lock.trying ? "Lock your Mac now (Control-Command-Q): one shows in a few seconds."
-                                 : "Shows one in a few seconds: lock your Mac to see it there.")
+                            Text(lock.trying ? (cards ? "Lock your Mac now (Control-Command-Q): the card shows over the lock screen."
+                                                       : "Lock your Mac now (Control-Command-Q): one shows in a few seconds.")
+                                 : (cards ? "Lock your Mac within a minute to see a sample card there."
+                                          : "Shows one in a few seconds: lock your Mac to see it there."))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                             Spacer()
                             Button("Try it") { lock.tryIt() }
                                 .disabled(lock.trying)
+                                .setting("Try the lock screen")
                         }
                     }
                     if !lock.lastSeen.isEmpty {
@@ -821,6 +886,7 @@ struct ClipboardSettings: View {
         Form {
             Section("Clipboard") {
                 Stepper("Keep \(clipboardLimit) items", value: $clipboardLimit, in: 10...200, step: 10)
+                    .setting("Clipboard history length")
                 Text("Copies from password managers are never recorded.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -837,11 +903,12 @@ struct ShortcutSettings: View {
 
     var body: some View {
         Section("Gestures and keyboard") {
-            Toggle("Swipe down on the island to open it, up on its top edge to close it", isOn: $gestures)
+            Toggle("Swipe down on the island to open it, up on its top edge to close it", isOn: $gestures).setting("Swipe down on the island to open it, up on its top edge to close it")
             Text("Swiping sideways over the music skips to the next or previous track. A mouse wheel works too.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
             Toggle("Open and close the island with \(HotKey.description)", isOn: $hotKey)
+                .setting("Open and close the island with the keyboard")
         }
     }
 }
@@ -866,22 +933,22 @@ struct MoreActivitySettings: View {
 
     var body: some View {
         Section("More Live Activities") {
-            Toggle("Timers ring in the island, with Stop and Repeat", isOn: $timers)
-            Toggle("Alarms and timers from the Clock app", isOn: $clockApp)
+            Toggle("Timers ring in the island, with Stop and Repeat", isOn: $timers).setting("Timers ring in the island, with Stop and Repeat")
+            Toggle("Alarms and timers from the Clock app", isOn: $clockApp).setting("Alarms and timers from the Clock app")
             if clockApp && !trusted {
                 permission("The Clock app needs Accessibility permission") { MediaKeys.openAccessibilitySettings() }
             }
-            Toggle("Camera and microphone in use, with privacy dots", isOn: $privacy)
-            Toggle("Downloads finishing", isOn: $downloads)
-            Toggle("Screenshots and screen recordings saved", isOn: $screenshots)
-            Toggle("Going offline and coming back", isOn: $network)
-            Toggle("Displays connecting", isOn: $displays)
-            Toggle("Caps Lock", isOn: $capsLock)
-            Toggle("Keyboard layout changing", isOn: $keyboard)
-            Toggle("Meetings five minutes before they start", isOn: $calendar)
-            Toggle("Running low on storage", isOn: $diskSpace)
-            Toggle("Something new playing on your TV", isOn: $tv)
-            Toggle("Focus turning on and off", isOn: $focus)
+            Toggle("Camera and microphone in use, with privacy dots", isOn: $privacy).setting("Camera and microphone in use, with privacy dots")
+            Toggle("Downloads finishing", isOn: $downloads).setting("Downloads finishing")
+            Toggle("Screenshots and screen recordings saved", isOn: $screenshots).setting("Screenshots and screen recordings saved")
+            Toggle("Going offline and coming back", isOn: $network).setting("Going offline and coming back")
+            Toggle("Displays connecting", isOn: $displays).setting("Displays connecting")
+            Toggle("Caps Lock", isOn: $capsLock).setting("Caps Lock")
+            Toggle("Keyboard layout changing", isOn: $keyboard).setting("Keyboard layout changing")
+            Toggle("Meetings five minutes before they start", isOn: $calendar).setting("Meetings five minutes before they start")
+            Toggle("Running low on storage", isOn: $diskSpace).setting("Running low on storage")
+            Toggle("Something new playing on your TV", isOn: $tv).setting("Something new playing on your TV")
+            Toggle("Focus turning on and off", isOn: $focus).setting("Focus turning on and off")
             if focus && !focusReadable {
                 permission("Focus needs Full Disk Access") {
                     if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles") {
@@ -923,6 +990,7 @@ struct TabToggle: View {
         Toggle(isOn: $enabled) {
             Label(tab.rawValue, systemImage: tab.symbol)
         }
+        .setting("\(tab.rawValue) tab")
     }
 }
 
@@ -932,11 +1000,23 @@ struct GeneralSettings: View {
     @AppStorage(Prefs.memoryLimit) private var memoryLimit = 1024
     @AppStorage(Prefs.checkUpdates) private var checkUpdates = true
     @ObservedObject private var updater = Updater.shared
+    @AppStorage(Prefs.islandOn) private var islandOn = true
 
     var body: some View {
         Form {
+            Section("Features") {
+                Toggle(isOn: $islandOn) {
+                    Label("Dynamic Island", systemImage: "capsule.portrait.fill")
+                }
+                .setting("Dynamic Island")
+                Text(islandOn
+                     ? "Isola is a toolkit, and the island is one of its features. Turn it off to keep the tools, the tray and the clipboard without an island at the top of the screen."
+                     : "The island stays out of sight. \(HotKey.description) or the Ring still opens it, and it shows for a moment when a tool needs to tell you something. macOS keeps its own volume and brightness overlay.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+
             Section("Startup") {
-                Toggle("Launch at login", isOn: $launchAtLogin)
+                Toggle("Launch at login", isOn: $launchAtLogin).setting("Launch at login")
                     .onChange(of: launchAtLogin) { _, enabled in
                         do {
                             if enabled {
@@ -962,13 +1042,13 @@ struct GeneralSettings: View {
                     Text("2 GB").tag(2048)
                     Text("4 GB").tag(4096)
                     Text("No limit").tag(0)
-                }
+                }.setting("Memory limit")
                 Text("If Isola ever uses more than this, it clears its caches, and if that is not enough, restarts itself, so it can never slow your Mac down.")
                     .font(.caption).foregroundStyle(.secondary)
             }
 
             Section("Updates") {
-                Toggle("Check for a new version every day", isOn: $checkUpdates)
+                Toggle("Check for a new version every day", isOn: $checkUpdates).setting("Check for a new version every day")
                 HStack {
                     Text(updater.status.isEmpty ? "You have Isola \(Updater.version)." : updater.status)
                         .foregroundStyle(.secondary)
@@ -977,14 +1057,14 @@ struct GeneralSettings: View {
                         Button("Get \(newer.version)") { NSWorkspace.shared.open(newer.page) }
                             .buttonStyle(.borderedProminent)
                     }
-                    Button("Check Now") { updater.check() }
+                    Button("Check Now") { updater.check() }.setting("Check Now")
                 }
             }
 
             Section("About") {
                 LabeledContent("Isola", value: "Version \(Updater.version)")
                 LabeledContent("Made by", value: "Natuworkguy")
-                Button("Show the Welcome Tour") { Onboarding.show() }
+                Button("Show the Welcome Tour") { Onboarding.show() }.setting("Show the Welcome Tour")
             }
         }
         .formStyle(.grouped)

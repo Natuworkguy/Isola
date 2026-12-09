@@ -254,11 +254,11 @@ struct ControllerRumbleSettings: View {
 
     var body: some View {
         Section("Controller rumble") {
-            Button("Test rumble") { rumble.test() }
-            Toggle("Vibrate to the beat while media is playing", isOn: $enabled)
-            Toggle("Include videos and all other media", isOn: $all)
+            Button("Test rumble") { rumble.test() }.setting("Test rumble")
+            Toggle("Vibrate to the beat while media is playing", isOn: $enabled).setting("Vibrate to the beat while media is playing")
+            Toggle("Include videos and all other media", isOn: $all).setting("Include videos and all other media")
             Text("Music-only mode uses known music apps and checked songs. Browser videos are excluded unless explicitly checked. System audio is mixed, so simultaneous sounds cannot be separated.").font(.caption).foregroundStyle(.secondary)
-            Toggle("Do not vibrate Steam controllers resting on the puck", isOn: $skipDocked)
+            Toggle("Do not vibrate Steam controllers resting on the puck", isOn: $skipDocked).setting("Do not vibrate Steam controllers resting on the puck")
             Text("Steam puck controllers use their own HID rumble protocol. Dock protection uses fresh controller power reports and stays silent while charging, externally powered, or unknown. Wireless puck connection alone is not docking; USB charging is also silenced.")
                 .font(.caption).foregroundStyle(.secondary)
             HStack {
@@ -266,7 +266,8 @@ struct ControllerRumbleSettings: View {
                 Slider(value: $intensity, in: 0...1)
                 Text("\(Int(intensity * 100))%").monospacedDigit()
             }
-            Button("Add current song to checklist") { rumble.addCurrentSong() }
+            .setting("Rumble strength")
+            Button("Add current song to checklist") { rumble.addCurrentSong() }.setting("Add current song to checklist")
                 .disabled(media.title.isEmpty)
             ForEach(rumble.songs) { song in
                 HStack {
@@ -277,14 +278,14 @@ struct ControllerRumbleSettings: View {
             }
             if rumble.songs.isEmpty { Text("Play a song, then add it here.").font(.caption) }
             Text(rumble.status).font(.caption).foregroundStyle(.secondary)
-            Button("Retry audio access") { rumble.retryAudio() }
+            Button("Retry audio access") { rumble.retryAudio() }.setting("Retry audio access")
             Button("Allow controller input access…") {
                 IOHIDRequestAccess(kIOHIDRequestTypeListenEvent)
                 if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent") {
                     NSWorkspace.shared.open(url)
                 }
-            }
-            Button("Retry controller access") { rumble.retryHID() }
+            }.setting("Allow controller input access…")
+            Button("Retry controller access") { rumble.retryHID() }.setting("Retry controller access")
             Text("If Steam HID access fails, enable Isola in System Settings → Privacy & Security → Input Monitoring, then quit and reopen Isola.").font(.caption).foregroundStyle(.secondary)
             Text("Analyzes system output locally for bass onsets, not a fixed rhythm. No microphone, recordings or uploads. macOS asks for screen/system audio recording access. Other sounds mixed with eligible media can also trigger pulses.")
                 .font(.caption).foregroundStyle(.secondary)
