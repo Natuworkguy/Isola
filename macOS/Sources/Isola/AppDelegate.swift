@@ -136,6 +136,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         add(menu, "Settings…", #selector(openSettings), ",")
         add(menu, "About Isola", #selector(showAbout), "")
         menu.addItem(.separator())
+        add(menu, "Check for Updates…", #selector(checkForUpdates), "")
+        add(menu, "Follow Dev Builds", #selector(toggleDevUpdates), "")
+        menu.addItem(.separator())
         menu.addItem(withTitle: "Quit Isola", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         item.menu = menu
         statusItem = item
@@ -178,9 +181,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             menuItem.state = IslandFeature.on ? .on : .off
         case #selector(toggleLockScreen):
             menuItem.state = UserDefaults.standard.bool(forKey: Prefs.lockScreen) ? .on : .off
+        case #selector(toggleDevUpdates):
+            menuItem.state = Updater.dev ? .on : .off
+        case #selector(checkForUpdates):
+            let updater = Updater.shared
+            menuItem.title = updater.updating ? "Updating…"
+                : updater.newer.map({ "Update to \($0.label)…" }) ?? "Check for Updates…"
+            return !updater.updating
         default: break
         }
         return true
+    }
+
+    /// With something newer found, it updates; otherwise it checks, and says what it found in the island.
+    @objc private func checkForUpdates() {
+        let updater = Updater.shared
+        if updater.newer != nil { updater.install() } else { updater.check(announce: true) }
+    }
+
+    /// Follows the dev branch rather than releases (or back), and looks at once.
+    @objc private func toggleDevUpdates() {
+        let defaults = UserDefaults.standard
+        defaults.set(!defaults.bool(forKey: Prefs.devUpdates), forKey: Prefs.devUpdates)
+        Updater.shared.check(announce: true)
     }
 
     @objc private func clearClipboard() { AppState.shared.clipboard.clear() }

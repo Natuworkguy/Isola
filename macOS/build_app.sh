@@ -3,7 +3,8 @@
 #   UNIVERSAL=1   arm64 + x86_64
 #   VERSION=1.2.0 stamps the version into Info.plist (BUILD_NUMBER sets the build number, default 1)
 #   ZIP=1         also writes build/Isola-macOS.zip, ready to share
-#   ISOLA_COMMIT=<sha> and ISOLA_CHANNEL=dev  what the updater compares against (the commit defaults to this clone's)
+#   ISOLA_COMMIT=<sha> and ISOLA_CHANNEL=dev  what the updater compares against (by default this clone's commit, and
+#                 dev when the clone has dev checked out)
 #   DMG=1         also writes build/Isola-macOS.dmg, the installer: open it and drag Isola to Applications
 #   SIGNING_IDENTITY  certificate name or SHA-1 (default: Isola Signing). See SIGNING.md.
 #                    Use "-" explicitly for ad-hoc builds, which cannot retain permissions across updates.
@@ -105,7 +106,10 @@ COMMIT="${ISOLA_COMMIT:-}"
 if [ -z "$COMMIT" ] && [ -e ../.git ]; then COMMIT="$(git -C .. rev-parse HEAD 2>/dev/null || true)"; fi
 [[ "$COMMIT" =~ ^[0-9a-fA-F]{7,40}$ ]] || COMMIT=""
 if [ -n "$COMMIT" ]; then /usr/libexec/PlistBuddy -c "Add :IsolaCommit string $COMMIT" "$APP/Contents/Info.plist"; fi
-if [[ "${ISOLA_CHANNEL:-}" =~ ^[a-z]+$ ]]; then /usr/libexec/PlistBuddy -c "Add :IsolaChannel string $ISOLA_CHANNEL" "$APP/Contents/Info.plist"; fi
+# A build from a clone that has dev checked out is a dev build too.
+CHANNEL="${ISOLA_CHANNEL:-}"
+if [ -z "$CHANNEL" ] && [ -e ../.git ] && [ "$(git -C .. rev-parse --abbrev-ref HEAD 2>/dev/null || true)" = "dev" ]; then CHANNEL="dev"; fi
+if [[ "$CHANNEL" =~ ^[a-z]+$ ]]; then /usr/libexec/PlistBuddy -c "Add :IsolaChannel string $CHANNEL" "$APP/Contents/Info.plist"; fi
 cp Resources/AppIcon.icns Resources/MenuIcon.png Resources/MenuIcon@2x.png Resources/Welcome.mp4 Resources/Tour-*.jpg "$APP/Contents/Resources/"
 
 if ! build_adapter; then

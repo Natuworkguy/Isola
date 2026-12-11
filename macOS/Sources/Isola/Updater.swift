@@ -22,6 +22,8 @@ final class Updater: ObservableObject {
     @Published private(set) var updating = false
     /// Counts checks, so an answer that comes back after a newer check (Dev builds turned on or off meanwhile) is let go.
     private var generation = 0
+    /// The check was asked for from the menu, so its answer shows in the island whatever it is.
+    private var announcing = false
     private var timer: Timer?
 
     static var version: String {
@@ -55,9 +57,12 @@ final class Updater: ObservableObject {
     }
 
     /// QUIETLY: only something newer is worth a banner; asked from Settings, the answer shows there either way.
-    func check(quietly: Bool = false) {
+    /// ANNOUNCE: asked from the menu, where there's nowhere else to show it, so the answer shows in the island.
+    func check(quietly: Bool = false, announce: Bool = false) {
         guard !quietly || UserDefaults.standard.bool(forKey: Prefs.checkUpdates), !updating else { return }
         generation += 1
+        // Kept until an answer comes: Settings may start a newer check for the same change before this one answers.
+        if announce { announcing = true }
         let dev = Self.dev
         if newer.map({ $0.dev != dev }) ?? false { newer = nil }
         status = "Checking…"
@@ -79,7 +84,7 @@ final class Updater: ObservableObject {
             guard let self, mine == self.generation else { return }
             guard let tag = release?["tag_name"] as? String,
                   let page = (release?["html_url"] as? String).flatMap(URL.init(string:)) else {
-                self.status = "Couldn't reach GitHub to check."
+                self.settled("Couldn't reach GitHub to check.", failed: true)
                 return
             }
             let found = tag.trimmingCharacters(in: CharacterSet(charactersIn: "vV"))
@@ -88,7 +93,7 @@ final class Updater: ObservableObject {
                            subtitle: "You have \(Self.version)", status: "Isola \(found) is out.")
             } else {
                 self.newer = nil
-                self.status = "Isola \(Self.version) is the latest."
+                self.settled("Isola \(Self.version) is the latest.")
             }
         }
     }
@@ -97,20 +102,24 @@ final class Updater: ObservableObject {
     /// change to the Windows app alone doesn't ask for a rebuild here.
     private func checkDev(_ mine: Int) {
         let branch = URL(string: "https://github.com/\(Self.repo)/commits/dev")!
+        // A copy that doesn't know its commit (or knows one GitHub doesn't) can't tell, so it offers the latest dev
+        // build; that one is stamped, so after it updates only when dev moves on.
         guard !Self.commit.isEmpty else {
-            newer = Update(label: "the latest dev build", page: branch, dev: true)
-            status = "This copy doesn't say which commit it was built from, so Update gets the latest dev build."
+            found(Update(label: "the latest dev build", page: branch, dev: true), title: "Get the dev build of Isola",
+                  subtitle: "Builds the latest from dev",
+                  status: "This copy doesn't say which commit it was built from, so Update gets the latest dev build.")
             return
         }
         fetch("\(Self.api)/compare/\(Self.commit)...dev") { [weak self] code, compare in
             guard let self, mine == self.generation else { return }
             if code == 404 {
-                self.newer = Update(label: "the latest dev build", page: branch, dev: true)
-                self.status = "This copy was built from a commit that isn't on GitHub, so Update gets the latest dev build."
+                self.found(Update(label: "the latest dev build", page: branch, dev: true), title: "Get the dev build of Isola",
+                           subtitle: "Builds the latest from dev",
+                           status: "This copy was built from a commit that isn't on GitHub, so Update gets the latest dev build.")
                 return
             }
             guard let compare, let state = compare["status"] as? String else {
-                self.status = "Couldn't reach GitHub to check."
+                self.settled("Couldn't reach GitHub to check.", failed: true)
                 return
             }
             let ahead = compare["ahead_by"] as? Int ?? 0
@@ -119,7 +128,7 @@ final class Updater: ObservableObject {
             let forMac = files.count >= 300 || files.contains { $0.hasPrefix("macOS/") }
             guard state == "ahead" || state == "diverged", ahead > 0, forMac else {
                 self.newer = nil
-                self.status = "You have the latest dev build (\(Self.commit.prefix(7)))."
+                self.settled("You have the latest dev build (\(Self.commit.prefix(7))).")
                 return
             }
             let head = ((compare["commits"] as? [[String: Any]])?.last?["sha"] as? String).map { String($0.prefix(7)) } ?? "dev"
@@ -131,14 +140,25 @@ final class Updater: ObservableObject {
     }
 
     private func found(_ update: Update, title: String, subtitle: String, status: String) {
-        let again = newer == update
+        let again = newer == update && !announcing
         newer = update
         self.status = status
+        announcing = false
         guard !again else { return }
         var banner = IslandBanner(symbol: "arrow.down.circle.fill", tint: .blue, title: title, subtitle: subtitle)
         banner.action = BannerAction(title: "Update", symbol: "arrow.down") { [weak self] in self?.install() }
         banner.secondAction = BannerAction(title: "What's new", symbol: "doc.text") { NSWorkspace.shared.open(update.page) }
         show(banner)
+    }
+
+    /// Nothing newer (or no answer): said in Settings, and in the island too when the menu asked.
+    private func settled(_ text: String, failed: Bool = false) {
+        status = text
+        guard announcing else { return }
+        announcing = false
+        show(IslandBanner(symbol: failed ? "wifi.exclamationmark" : "checkmark.circle.fill", tint: failed ? .orange : .green,
+                          title: failed ? "Couldn't check for updates" : "Isola is up to date",
+                          subtitle: failed ? "GitHub didn't answer" : (Self.dev ? "On the dev branch" : "You have \(Self.versionText)")), for: 4)
     }
 
     /// Isola's own news, so like a tool's banner it shows even with the island turned off.
@@ -156,7 +176,9 @@ final class Updater: ObservableObject {
     func install() {
         guard !updating else { return }
         let dev = newer?.dev ?? Self.dev
-        let script = "https://raw.githubusercontent.com/\(Self.repo)/\(dev ? "dev" : "main")/install.sh"
+        // A release uses main's installer, and dev's until main has one; a dev build always uses dev's.
+        let raw = "https://raw.githubusercontent.com/\(Self.repo)"
+        let scripts = dev ? ["\(raw)/dev/install.sh"] : ["\(raw)/main/install.sh", "\(raw)/dev/install.sh"]
         var env = ProcessInfo.processInfo.environment
         env["ISOLA_LOG"] = Self.log.path
         // Into the folder this copy is in, when that's an Applications folder, rather than wherever install.sh picks.
@@ -164,8 +186,10 @@ final class Updater: ObservableObject {
         if folder == "/Applications" || folder == NSHomeDirectory() + "/Applications" { env["ISOLA_DEST"] = folder }
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/bash")
-        process.arguments = ["-c", "exec >\"$ISOLA_LOG\" 2>&1; set -o pipefail; url=$1; shift; curl -fsSL \"$url\" | /bin/bash -s -- \"$@\"",
-                             "isola-update", script] + (dev ? ["--dev"] : [])
+        // The first installer that downloads is run, with --dev for a dev build.
+        let run = "exec >\"$ISOLA_LOG\" 2>&1; set -o pipefail; s=\"$(curl -fsSL \"$1\" || curl -fsSL \"$2\")\" || exit 1; shift 2; " +
+            "/bin/bash -c \"$s\" isola-install \"$@\""
+        process.arguments = ["-c", run, "isola-update", scripts[0], scripts.last!] + (dev ? ["--dev"] : [])
         process.environment = env
         process.standardInput = FileHandle.nullDevice
         process.standardOutput = FileHandle.nullDevice

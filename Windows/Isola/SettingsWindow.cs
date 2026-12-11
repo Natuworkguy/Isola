@@ -318,8 +318,8 @@ sealed class SettingsWindow : Window
         found.Unloaded += (_, _) => Updater.Changed -= changed;
         Section("Updates",
             Row("Check for a new version every day", Switch(s.CheckUpdates, v => s.CheckUpdates = v)),
-            Row("Dev builds", Switch(Updater.Dev, v => { s.DevUpdates = v; Updater.Check(); })),
-            Caption("Follow the dev branch, where changes land before a release, instead of releases. Dev updates are built on this PC, so they take a few minutes, and the first one installs the .NET 8 SDK if it isn't here."),
+            Row("Follow dev builds", Switch(Updater.Dev, v => { s.DevUpdates = v; Updater.Check(); })),
+            Caption("Updates come from the dev branch, where changes land before a release, instead of from releases. Dev updates are built on this PC, so they take a few minutes, and the first one installs the .NET 8 SDK if it isn't here. It's also in the tray icon's menu."),
             found);
     }
 

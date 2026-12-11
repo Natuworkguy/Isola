@@ -86,9 +86,15 @@ self-contained `Isola.exe`, also in a zip to run without installing; see [Window
 specific to it.
 
 Isola keeps itself up to date. Once a day it looks for a new release (Settings, General, Updates), shows it in the
-island, and Update installs it in place and restarts Isola. Turn on Dev builds there to follow the dev branch
-instead: each new commit that changes your platform's app is built on your computer and put in place the same way. A
-copy installed with `--dev` (`-Dev`) starts with Dev builds on.
+island, and Update installs it in place and restarts Isola. Turn on Follow dev builds, in the menu bar or tray menu or
+in Settings, to follow the dev branch instead: each new commit that changes your platform's app is built on your
+computer and put in place the same way. A copy installed with `--dev` (`-Dev`), or built from a clone with dev
+checked out, starts with Follow dev builds on. A copy from before the updater gets onto dev with the dev installer,
+run once:
+
+    curl -fsSL https://raw.githubusercontent.com/Natuworkguy/Isola/dev/install.sh | bash -s -- --dev
+
+    & ([scriptblock]::Create((irm https://raw.githubusercontent.com/Natuworkguy/Isola/dev/install.ps1))) -Dev
 
 ## Works on every Mac
 

@@ -1050,9 +1050,9 @@ struct GeneralSettings: View {
 
             Section("Updates") {
                 Toggle("Check for a new version every day", isOn: $checkUpdates).setting("Check for a new version every day")
-                Toggle("Dev builds", isOn: $devUpdates).setting("Dev builds")
+                Toggle("Follow dev builds", isOn: $devUpdates).setting("Follow dev builds")
                     .onChange(of: devUpdates) { _, _ in updater.check() }
-                Text("Follow the dev branch, where changes land before a release, instead of releases. Dev updates are built on this Mac, so they take a few minutes and need the Xcode Command Line Tools.")
+                Text("Updates come from the dev branch, where changes land before a release, instead of from releases. Dev updates are built on this Mac, so they take a few minutes and need the Xcode Command Line Tools. It's also in the menu bar menu.")
                     .font(.caption).foregroundStyle(.secondary)
                 HStack(spacing: 10) {
                     Text(updater.status.isEmpty ? "You have Isola \(Updater.versionText)." : updater.status)

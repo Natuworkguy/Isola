@@ -33,6 +33,8 @@ static class Updater
     static readonly DispatcherTimer daily = new() { Interval = TimeSpan.FromHours(24) };
     /// <summary>Counts checks, so an answer that comes back after a newer check (Dev builds turned on or off) is let go.</summary>
     static int generation;
+    /// <summary>The check was asked for from the tray menu, so its answer shows in the island whatever it is.</summary>
+    static bool announcing;
 
     public static string Status { get; private set; } = "";
     public static Update? Newer { get; private set; }
@@ -92,10 +94,13 @@ static class Updater
     }
 
     /// <summary>QUIETLY: only something newer is worth a banner; asked from Settings, the answer shows there either way.</summary>
-    public static async void Check(bool quietly = false)
+    /// <summary>ANNOUNCE: asked from the tray menu, where there's nowhere else to show it, so the answer shows in the island.</summary>
+    public static async void Check(bool quietly = false, bool announce = false)
     {
         if ((quietly && !Settings.Current.CheckUpdates) || Updating) return;
         var mine = ++generation;
+        // Kept until an answer comes: Settings may start a newer check for the same change before this one answers.
+        if (announce) announcing = true;
         var dev = Dev;
         if (Newer is not null && Newer.Dev != dev) Newer = null;
         Say("Checking…");
@@ -106,7 +111,7 @@ static class Updater
         }
         catch
         {
-            if (mine == generation) Say("Couldn't reach GitHub to check.");
+            if (mine == generation) Settled("Couldn't reach GitHub to check.", failed: true);
         }
     }
 
@@ -122,7 +127,7 @@ static class Updater
         else
         {
             Newer = null;
-            Say($"Isola {Version} is the latest.");
+            Settled($"Isola {Version} is the latest.");
         }
     }
 
@@ -136,16 +141,18 @@ static class Updater
         var commit = Commit;
         if (commit.Length == 0)
         {
-            Newer = new Update("the latest dev build", branch, true);
-            Say("This copy doesn't say which commit it was built from, so Update gets the latest dev build.");
+            // A copy that doesn't know its commit can't tell, so it offers the latest dev build; that one is stamped, so
+            // after it updates only when dev moves on.
+            Found(new Update("the latest dev build", branch, true), "Get the dev build of Isola", "Builds the latest from dev",
+                "This copy doesn't say which commit it was built from, so Update gets the latest dev build.");
             return;
         }
         using var response = await Http.GetAsync($"{Api}/compare/{commit}...dev");
         if (mine != generation) return;
         if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
         {
-            Newer = new Update("the latest dev build", branch, true);
-            Say("This copy was built from a commit that isn't on GitHub, so Update gets the latest dev build.");
+            Found(new Update("the latest dev build", branch, true), "Get the dev build of Isola", "Builds the latest from dev",
+                "This copy was built from a commit that isn't on GitHub, so Update gets the latest dev build.");
             return;
         }
         response.EnsureSuccessStatusCode();
@@ -163,7 +170,7 @@ static class Updater
         if (state is not ("ahead" or "diverged") || ahead == 0 || !forWindows)
         {
             Newer = null;
-            Say($"You have the latest dev build ({commit[..7]}).");
+            Settled($"You have the latest dev build ({commit[..7]}).");
             return;
         }
         var head = "dev";
@@ -177,8 +184,9 @@ static class Updater
 
     static void Found(Update update, string title, string subtitle, string status)
     {
-        var again = Newer == update;
+        var again = Newer == update && !announcing;
         Newer = update;
+        announcing = false;
         Say(status);
         if (again) return;
         // Isola's own news, so like a tool's banner it shows even with the island turned off.
@@ -199,11 +207,15 @@ static class Updater
     {
         if (Updating) return;
         var dev = Newer?.Dev ?? Dev;
-        var url = $"https://raw.githubusercontent.com/{Repo}/{(dev ? "dev" : "main")}/install.ps1";
+        // A release uses main's installer, and dev's until main has one; a dev build always uses dev's.
+        var raw = $"https://raw.githubusercontent.com/{Repo}";
+        var first = dev ? $"{raw}/dev/install.ps1" : $"{raw}/main/install.ps1";
+        var second = $"{raw}/dev/install.ps1";
         var log = Log.Replace("'", "''");
         var script =
             "[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12; " +
-            $"try {{ & ([scriptblock]::Create((Invoke-RestMethod -UseBasicParsing -Uri '{url}'))){(dev ? " -Dev" : "")} *> '{log}' }} " +
+            $"try {{ try {{ $s = Invoke-RestMethod -UseBasicParsing -Uri '{first}' }} catch {{ $s = Invoke-RestMethod -UseBasicParsing -Uri '{second}' }}; " +
+            $"& ([scriptblock]::Create($s)){(dev ? " -Dev" : "")} *> '{log}' }} " +
             $"catch {{ $_ | Out-File -Append -LiteralPath '{log}'; exit 1 }}";
         try
         {
@@ -237,6 +249,17 @@ static class Updater
         Say("The update stopped. What happened is in update.log, in Isola's folder in AppData\\Local.");
         Hub.Island.ShowToolBanner(new Banner(Ui.Warning, Ui.Orange, "Couldn't update Isola", "The log says what happened",
             new BannerAction("Show log", Ui.Info, () => Open(Log))), 10);
+    }
+
+    /// <summary>Nothing newer (or no answer): said in Settings, and in the island too when the tray menu asked.</summary>
+    static void Settled(string text, bool failed = false)
+    {
+        Say(text);
+        if (!announcing) return;
+        announcing = false;
+        Hub.Island.ShowToolBanner(failed
+            ? new Banner(Ui.Warning, Ui.Orange, "Couldn't check for updates", "GitHub didn't answer")
+            : new Banner(Ui.Check, Ui.Green, "Isola is up to date", Dev ? "On the dev branch" : $"You have {VersionText}"), 4);
     }
 
     static void Say(string status)

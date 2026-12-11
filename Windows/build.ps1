@@ -30,6 +30,15 @@ $publish = @(
 )
 if (-not $FrameworkDependent) { $publish += "-p:EnableCompressionInSingleFile=true" }
 if ($Version) { $publish += "-p:Version=$Version" }
+# What the updater compares against: ISOLA_COMMIT and ISOLA_CHANNEL when they're set (install.ps1 and CI set them),
+# or else this clone's commit, and dev when the clone has dev checked out.
+$git = Get-Command git -ErrorAction SilentlyContinue
+if ($git -and (Test-Path (Join-Path $PSScriptRoot "..\.git"))) {
+    try {
+        if (-not $env:ISOLA_COMMIT) { $env:ISOLA_COMMIT = [string](& git -C $PSScriptRoot rev-parse HEAD 2>$null) }
+        if (-not $env:ISOLA_CHANNEL -and [string](& git -C $PSScriptRoot rev-parse --abbrev-ref HEAD 2>$null) -eq "dev") { $env:ISOLA_CHANNEL = "dev" }
+    } catch { }
+}
 
 dotnet @publish
 if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed" }

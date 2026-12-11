@@ -5,7 +5,8 @@ using System.Windows.Forms;
 namespace Isola;
 
 /// <summary>
-/// Isola's icon in the notification area: open the island, turn the Dynamic Island on or off, Settings and Quit.
+/// Isola's icon in the notification area: open the island, turn the Dynamic Island on or off, Settings, updates
+/// (checking, and following dev builds) and Quit.
 /// </summary>
 sealed class TrayIcon : IDisposable
 {
@@ -25,6 +26,29 @@ sealed class TrayIcon : IDisposable
         menu.Items.Add(island);
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Settings…", null, (_, _) => openSettings());
+        menu.Items.Add(new ToolStripSeparator());
+        // Updates: with something newer found, the first one updates; otherwise it checks and says what it found.
+        var update = new ToolStripMenuItem("Check for updates");
+        update.Click += (_, _) =>
+        {
+            if (Updater.Newer is not null) Updater.Install();
+            else Updater.Check(announce: true);
+        };
+        var dev = new ToolStripMenuItem("Follow dev builds");
+        dev.Click += (_, _) =>
+        {
+            Settings.Current.DevUpdates = !Updater.Dev;
+            Settings.Save();
+            Updater.Check(announce: true);
+        };
+        menu.Opening += (_, _) =>
+        {
+            update.Text = Updater.Updating ? "Updating…" : Updater.Newer is { } newer ? $"Update to {newer.Label}" : "Check for updates";
+            update.Enabled = !Updater.Updating;
+            dev.Checked = Updater.Dev;
+        };
+        menu.Items.Add(update);
+        menu.Items.Add(dev);
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Quit Isola", null, (_, _) => quit());
 

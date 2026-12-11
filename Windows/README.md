@@ -39,9 +39,9 @@ Settings.
 Windows SmartScreen may warn about an unsigned app the first time: choose More info, then Run anyway.
 
 Isola updates itself: once a day it looks for a new release, and Update in the island (or in Settings, General,
-Updates) runs the installer quietly and restarts Isola. With Dev builds on, it follows the dev branch instead and
-builds each new version on this PC with the .NET 8 SDK, which the first dev update installs if it isn't here. A copy
-installed with `install.ps1 -Dev` starts with Dev builds on. What the last update did is in
+Updates) runs the installer quietly and restarts Isola. With Follow dev builds on (in the tray icon's menu, or in
+Settings), it follows the dev branch instead and builds each new version on this PC with the .NET 8 SDK, which the
+first dev update installs if it isn't here. A copy installed with `install.ps1 -Dev` starts with Follow dev builds on. What the last update did is in
 `%LocalAppData%\Isola\update.log`.
 
 ## Features
