@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Media;
+using System.Text.RegularExpressions;
 using System.Windows.Media;
 
 namespace Isola.Services;
@@ -100,8 +101,26 @@ static class Notify
 
     public static string Clean(string? value, int limit)
     {
-        var words = string.Join(' ', (value ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        var words = string.Join(' ', Untagged(value ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
         return words.Length > limit ? words[..limit] : words;
+    }
+
+    /// <summary>
+    /// A voice's cues ("[warm]", "[ laugh ]"), a device's ("[bot:love]") and stage directions ("*laughs*"): meant for a
+    /// voice or a device, never words to show. A markdown link's "[words](address)" is left alone.
+    /// </summary>
+    static readonly Regex Tags = new(
+        @"\[\s*[A-Za-z][A-Za-z _:-]{0,40}\](?!\()|\*(?:laughs?|chuckles?|sighs?|smiles?|grins?)\*|\((?:laughs?|chuckles?|sighs?|smiles?)\)",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    /// <summary>"Okay [laugh], sure": no space left before the comma.</summary>
+    static readonly Regex Hanging = new(@"\s+([,.!?;:])");
+
+    /// <summary>TEXT without its cues.</summary>
+    public static string Untagged(string text)
+    {
+        if (text.IndexOfAny(new[] { '[', '*', '(' }) < 0) return text;
+        var cleared = Tags.Replace(text, " ");
+        return cleared == text ? text : Hanging.Replace(cleared, "$1");
     }
 
     public static Color? ParseColor(string? value)

@@ -91,8 +91,24 @@ enum NotifyLink {
     }
 
     static func clean(_ value: String?, _ limit: Int) -> String {
-        let words = (value ?? "").split(whereSeparator: { $0.isWhitespace || $0.isNewline })
+        let words = untagged(value ?? "").split(whereSeparator: { $0.isWhitespace || $0.isNewline })
         return String(words.joined(separator: " ").prefix(limit))
+    }
+
+    /// A voice's cues ("[warm]", "[ laugh ]"), a device's ("[bot:love]") and stage directions ("*laughs*"): meant for
+    /// a voice or a device, never words to show. A markdown link's "[words](address)" is left alone.
+    private static let tags = try! NSRegularExpression(
+        pattern: #"\[\s*[A-Za-z][A-Za-z _:-]{0,40}\](?!\()|\*(?:laughs?|chuckles?|sighs?|smiles?|grins?)\*|\((?:laughs?|chuckles?|sighs?|smiles?)\)"#,
+        options: [.caseInsensitive]
+    )
+
+    /// TEXT without its cues.
+    static func untagged(_ text: String) -> String {
+        guard text.contains("[") || text.contains("*") || text.contains("(") else { return text }
+        let out = tags.stringByReplacingMatches(in: text, range: NSRange(text.startIndex..., in: text), withTemplate: " ")
+        guard out != text else { return text }
+        // "Okay [laugh], sure": no space left before the comma.
+        return out.replacingOccurrences(of: #"\s+([,.!?;:])"#, with: "$1", options: .regularExpression)
     }
 
     static func color(_ value: String?) -> Color? {

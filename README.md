@@ -249,6 +249,9 @@ open -g "isola://notify?title=Build%20done&text=All%20tests%20pass&symbol=checkm
 Click the banner to put it away. Since any app can open the link, a banner only ever shows text: no buttons, links or
 actions. Banners can be switched off in Settings, Island, Notifications.
 
+A voice's cues are left out of the text of banners and Live Activities alike: a word or two in brackets, like `[warm]`,
+`[ laugh ]` or `[bot:love]`, and stage directions like `*laughs*`. A markdown link's `[words](address)` stays.
+
 ## Live Activities from anything
 
 Open an `isola://activity` link to start a Live Activity, open the same id again to update it in place, and end it
