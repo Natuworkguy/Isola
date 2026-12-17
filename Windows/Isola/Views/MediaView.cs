@@ -305,12 +305,23 @@ sealed class MediaView : ITabView
     static StackPanel Controls(NowPlayer p, double side, double middle, double gap)
     {
         var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 4, 0, 0) };
-        row.Children.Add(Control(Ui.Previous, side, p.Previous));
+        row.Children.Add(Available(Control(Ui.Previous, side, p.Previous), p.CanPrevious));
         var play = Control(p.IsPlaying ? Ui.Pause : Ui.Play, middle, p.TogglePlayPause);
         play.Margin = new Thickness(gap, 0, gap, 0);
         row.Children.Add(play);
-        row.Children.Add(Control(Ui.Next, side, p.Next));
+        row.Children.Add(Available(Control(Ui.Next, side, p.Next), p.CanNext));
         return row;
+    }
+
+    /// <summary>A control the player can't take (no next song, say): dimmed and not clickable.</summary>
+    internal static T Available<T>(T control, bool can) where T : UIElement
+    {
+        if (!can)
+        {
+            control.IsEnabled = false;
+            control.Opacity = 0.35;
+        }
+        return control;
     }
 
     static Border Control(string glyph, double size, Action action)

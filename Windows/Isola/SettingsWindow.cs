@@ -368,6 +368,7 @@ sealed class SettingsWindow : Window
             Row("Clipboard", Switch(s.TabClipboard, v => s.TabClipboard = v), Ui.Paste),
             Row("System", Switch(s.TabSystem, v => s.TabSystem = v), Ui.Gauge),
             Row("Tools", Switch(s.TabTools, v => s.TabTools = v), "\uE90F"));
+        FlashSection();
         Section("Live Activities",
             Row("Volume", Switch(s.LiveVolume, v => s.LiveVolume = v)),
             Row("Brightness", Switch(s.LiveBrightness, v => s.LiveBrightness = v)),
@@ -506,6 +507,76 @@ sealed class SettingsWindow : Window
         }
         return row;
     }
+
+    /// <summary>
+    /// Flash: what Flash plays, in the island. Pairing trades the code from Flash's Devices page for a key; once paired,
+    /// where it stands with Flash, and Unpair. It follows the connection while it's on screen.
+    /// </summary>
+    void FlashSection()
+    {
+        var s = Settings.Current;
+        var flash = Services.FlashConnection.Shared;
+        var body = new StackPanel();
+        var address = Field(flash.Address, 230);
+        var code = Field("", 110);
+        void Pair() => flash.Pair(code.Text, address.Text);
+        code.KeyDown += (_, e) => { if (e.Key == Key.Enter) Pair(); };
+        void Paint()
+        {
+            body.Children.Clear();
+            void Add(FrameworkElement e)
+            {
+                if (body.Children.Count > 0) body.Children.Add(new Border { Height = 1, Background = Divider, Margin = new Thickness(12, 0, 12, 0) });
+                body.Children.Add(e);
+            }
+            if (flash.IsPaired)
+            {
+                code.Text = "";
+                Add(Row($"Paired with Flash at {flash.Address}", Button("Unpair", flash.Unpair)));
+                var line = flash.Status switch
+                {
+                    Services.FlashConnection.State.Off => "Turned off above.",
+                    Services.FlashConnection.State.Connecting => "Connecting\u2026",
+                    Services.FlashConnection.State.Connected => "Connected.",
+                    Services.FlashConnection.State.Unreachable => $"{flash.Why} Trying again.",
+                    _ => "",
+                };
+                if (line.Length > 0) Add(Caption(line));
+                return;
+            }
+            if (flash.Status == Services.FlashConnection.State.SignedOut)
+                Add(Caption("Flash took Isola off its Devices page. Pair again to show what it plays."));
+            Add(Row("Flash's address", address));
+            Add(Row("Code from Flash", code));
+            var pair = (Border)Button(flash.Pairing ? "Pairing\u2026" : "Pair with Flash", () => { if (!flash.Pairing) Pair(); });
+            pair.Background = Ui.Brush(Accent);
+            Ui.Hover(pair, Ui.Brush(Accent), Ui.Brush(Ui.Rgb(64, 156, 255)));
+            // Under the fields, lined up with them, never in the middle.
+            pair.HorizontalAlignment = HorizontalAlignment.Left;
+            pair.Margin = new Thickness(12, 10, 12, 10);
+            Add(pair);
+            var help = (TextBlock)Caption(flash.PairError.Length > 0 ? flash.PairError
+                : "On Flash, open Devices and make a code under Isola. Leave the address as it is when Flash runs on this PC.");
+            if (flash.PairError.Length > 0) help.Foreground = Ui.Brush(Ui.Orange);
+            Add(help);
+        }
+        Paint();
+        Action changed = () => Dispatcher.InvokeAsync(Paint);
+        flash.Changed += changed;
+        body.Unloaded += (_, _) => flash.Changed -= changed;
+        Section("Flash",
+            Row("Show what Flash plays", Switch(s.FlashMedia, v => { s.FlashMedia = v; flash.Refresh(); })),
+            Caption("Music Flash plays itself shows in the island like any other player, with its controls: on this PC, on Flash Bot or on speakers."),
+            body);
+    }
+
+    /// <summary>A text box for a settings row, in the window's look.</summary>
+    static TextBox Field(string text, double width) => new()
+    {
+        Text = text, Width = width, FontSize = 13, Foreground = Brushes.White, CaretBrush = Brushes.White,
+        Background = Ui.White(0.08), BorderBrush = Ui.White(0.14), BorderThickness = new Thickness(1),
+        Padding = new Thickness(6, 3, 6, 3), VerticalContentAlignment = VerticalAlignment.Center,
+    };
 
     /// <summary>A small rounded button, as Quit's.</summary>
     static FrameworkElement Button(string title, Action click)

@@ -53,6 +53,8 @@ static class Hub
         // The welcome tour, the first time, once the island has settled in.
         if (!Settings.Current.Onboarded) Tools.After(1.2, WelcomeWindow.Open);
         await Media.StartAsync();
+        // What Flash plays, once Isola is paired with it.
+        FlashConnection.Shared.Start();
         ControllerRumble.Shared.Start();
     }
 

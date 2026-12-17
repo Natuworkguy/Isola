@@ -1203,7 +1203,8 @@ sealed class HomeView : ITabView
             progress.Visibility = times.Visibility = p.Duration > 0 ? Visibility.Visible : Visibility.Collapsed;
 
             var play = Ui.Round(p.IsPlaying ? Ui.Pause : Ui.Play, 34, p.TogglePlayPause, 13);
-            var controls = Buttons(Ui.Round(Ui.Previous, 28, p.Previous), play, Ui.Round(Ui.Next, 28, p.Next));
+            var controls = Buttons(MediaView.Available(Ui.Round(Ui.Previous, 28, p.Previous), p.CanPrevious), play,
+                MediaView.Available(Ui.Round(Ui.Next, 28, p.Next), p.CanNext));
             controls.Margin = new Thickness(0, 6, 0, 0);
             stack.Children.Add(controls);
             root.Children.Add(stack);

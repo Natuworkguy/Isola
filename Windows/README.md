@@ -57,6 +57,9 @@ melts back up into the top edge, as on the Mac.
 - **Media:** every app Windows lists in its media controls (Spotify, browsers, Media Player, VLC and so on). Artwork,
   title, the source app, a seek bar you can drag, and controls. With several apps playing, the Media tab stacks a card
   for each; click one and it grows into the big player, with a back button to the list.
+- **Flash:** music Flash plays itself shows like any other player, with a seek bar, play and pause, and previous and
+  next: on this PC, on Flash Bot or on speakers, with where it plays beside Flash's name. Pair once in Settings,
+  Island, Flash with the code from Flash's Devices page (it shows under Isola once the Isola extension is in Flash).
 - **File Tray:** drop files on the island; drag them back out, open them, share them, zip them to Downloads, or
   convert images. `Isola.exe report.pdf` (or Open with) adds files from anywhere.
 - **Basket:** shake a file while dragging it and four drop targets pop up under the pointer: Tray, Share, Convert, Zip.

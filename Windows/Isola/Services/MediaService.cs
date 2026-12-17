@@ -13,12 +13,18 @@ using Windows.Media.Control;
 
 namespace Isola.Services;
 
-/// <summary>One app playing media, from Windows' media sessions (the ones the volume flyout shows).</summary>
+/// <summary>
+/// One app playing media, from Windows' media sessions (the ones the volume flyout shows), or what an app plays where
+/// Windows can't see it, with its own controls: Flash, on this PC with no window, on Flash Bot or on speakers (see
+/// FlashConnection).
+/// </summary>
 public sealed class NowPlayer
 {
-    internal GlobalSystemMediaTransportControlsSession Session { get; }
+    internal GlobalSystemMediaTransportControlsSession? Session { get; }
+    /// <summary>A linked player's controls: an action (resume, pause, next, previous, seek) and, for seek, seconds.</summary>
+    internal Action<string, double>? Remote { get; }
     public string Id { get; }
-    public string AppName { get; }
+    public string AppName { get; internal set; }
     public ImageSource? AppIcon { get; }
     public string Title { get; internal set; } = "";
     public string Artist { get; internal set; } = "";
@@ -28,6 +34,9 @@ public sealed class NowPlayer
     public bool IsPlaying { get; internal set; }
     public double Duration { get; internal set; }
     public bool CanSeek { get; internal set; }
+    /// <summary>Whether it has a next and a previous to go to (a linked one may have neither).</summary>
+    public bool CanNext { get; internal set; } = true;
+    public bool CanPrevious { get; internal set; } = true;
     internal double Position;
     internal DateTime PositionAt = DateTime.UtcNow;
     internal string ArtworkKey = "";
@@ -37,6 +46,14 @@ public sealed class NowPlayer
         Session = session;
         Id = session.SourceAppUserModelId;
         (AppName, AppIcon) = AppIdentity.For(Id);
+    }
+
+    internal NowPlayer(string id, string appName, ImageSource? icon, Action<string, double> remote)
+    {
+        Id = id;
+        AppName = appName;
+        AppIcon = icon;
+        Remote = remote;
     }
 
     /// <summary>Where the track is now, counting on from the last report while it plays.</summary>
@@ -49,15 +66,49 @@ public sealed class NowPlayer
         }
     }
 
-    public async void TogglePlayPause() { try { await Session.TryTogglePlayPauseAsync(); } catch { } }
-    public async void Next() { try { await Session.TrySkipNextAsync(); } catch { } }
-    public async void Previous() { try { await Session.TrySkipPreviousAsync(); } catch { } }
+    public async void TogglePlayPause()
+    {
+        if (Remote is not null)
+        {
+            Remote(IsPlaying ? "pause" : "resume", 0);
+            return;
+        }
+        try { await Session!.TryTogglePlayPauseAsync(); } catch { }
+    }
+
+    public async void Next()
+    {
+        if (!CanNext) return;
+        if (Remote is not null)
+        {
+            Remote("next", 0);
+            return;
+        }
+        try { await Session!.TrySkipNextAsync(); } catch { }
+    }
+
+    public async void Previous()
+    {
+        if (!CanPrevious) return;
+        if (Remote is not null)
+        {
+            Remote("previous", 0);
+            return;
+        }
+        try { await Session!.TrySkipPreviousAsync(); } catch { }
+    }
 
     public async void Seek(double seconds)
     {
+        if (!CanSeek) return;
         Position = seconds;
         PositionAt = DateTime.UtcNow;
-        try { await Session.TryChangePlaybackPositionAsync(TimeSpan.FromSeconds(seconds).Ticks); } catch { }
+        if (Remote is not null)
+        {
+            Remote("seek", seconds);
+            return;
+        }
+        try { await Session!.TryChangePlaybackPositionAsync(TimeSpan.FromSeconds(seconds).Ticks); } catch { }
     }
 }
 
@@ -69,6 +120,8 @@ public sealed class MediaService
 {
     GlobalSystemMediaTransportControlsSessionManager? manager;
     readonly Dictionary<string, NowPlayer> players = new();
+    /// <summary>What apps play where Windows can't see it, by their own ids.</summary>
+    readonly Dictionary<string, NowPlayer> linked = new();
     readonly Dispatcher dispatcher = Application.Current.Dispatcher;
 
     /// <summary>Raised on the UI thread whenever anything about any player changes.</summary>
@@ -118,11 +171,25 @@ public sealed class MediaService
         Reorder();
     }
 
+    /// <summary>Shows or updates what an app plays elsewhere, or with null puts it away. On the UI thread.</summary>
+    public void SetLinked(string id, NowPlayer? player)
+    {
+        if (player is null)
+        {
+            if (!linked.Remove(id)) return;
+        }
+        else
+        {
+            linked[id] = player;
+        }
+        Reorder();
+    }
+
     async Task LoadProperties(NowPlayer player)
     {
         try
         {
-            var props = await player.Session.TryGetMediaPropertiesAsync();
+            var props = await player.Session!.TryGetMediaPropertiesAsync();
             if (props is null) return;
             player.IsMusic = props.PlaybackType == Windows.Media.MediaPlaybackType.Music;
             player.Title = props.Title ?? "";
@@ -166,7 +233,7 @@ public sealed class MediaService
     {
         try
         {
-            var info = player.Session.GetPlaybackInfo();
+            var info = player.Session!.GetPlaybackInfo();
             var playing = info.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
             if (playing != player.IsPlaying)
             {
@@ -185,7 +252,7 @@ public sealed class MediaService
     {
         try
         {
-            var t = player.Session.GetTimelineProperties();
+            var t = player.Session!.GetTimelineProperties();
             player.Duration = Math.Max((t.EndTime - t.StartTime).TotalSeconds, 0);
             player.Position = (t.Position - t.StartTime).TotalSeconds;
             // The timeline says when it was measured; count on from then.
@@ -199,8 +266,12 @@ public sealed class MediaService
     {
         string? current = null;
         try { current = manager?.GetCurrentSession()?.SourceAppUserModelId; } catch { }
+        // Windows' own session for what a link plays (Flash playing on this PC) is the link, with its controls.
+        bool Echo(NowPlayer p) => linked.Values.Any(l =>
+            l.Title.Length > 0 && string.Equals(l.Title, p.Title, StringComparison.OrdinalIgnoreCase));
         Players = players.Values
-            .Where(p => !string.IsNullOrEmpty(p.Title) || p.IsPlaying)
+            .Where(p => (!string.IsNullOrEmpty(p.Title) || p.IsPlaying) && !Echo(p))
+            .Concat(linked.Values)
             .OrderByDescending(p => p.IsPlaying)
             .ThenByDescending(p => p.Id == current)
             .ThenBy(p => p.AppName)

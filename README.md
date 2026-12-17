@@ -123,6 +123,9 @@ notch or the top edge.
   name with a click that brings them forward. Click a card and it grows into the big player, with a back button to the
   list. Helper processes (a browser's GPU process, say) are never taken for a player. Pop it out into a floating player that stays on the desktop, on every
   Space; it grows a row for each other app playing. Turn on lyrics and the line being sung shows under the artist.
+- **Flash:** music Flash plays itself shows like any other player, with a seek bar, play and pause, and previous and
+  next: on this Mac, on Flash Bot or on speakers, with where it plays beside Flash's name. Pair once in Settings,
+  Island, Flash with the code from Flash's Devices page (it shows under Isola once the Isola extension is in Flash).
 - **TV and Cast:** the TV widget finds the Chromecasts, Google TVs, Android TVs, Nest speakers, Apple TVs and AirPlay
   TVs on your network. For a Cast TV it shows what is on (the app, and the title, artwork and progress when the app
   says), with play and pause, back 10 and ahead 30 seconds, a seek bar, the TV's volume and mute, and Stop. Drop a
@@ -327,6 +330,7 @@ In `macOS/Sources/Isola`:
 | `IslandView.swift`, `IslandChrome.swift` | Island shape, glass material, tab bar, collapsed live activity |
 | `NowPlayingMonitor.swift`, `NowPlayingView.swift` | Media tab state and UI, AppleScript fallback |
 | `MediaRemoteStream.swift` | Bridge to the bundled adapter: stream, play/pause, skip, seek |
+| `FlashConnection.swift` | Pairing with Flash, what it plays from its event stream, and its controls |
 | `FileTray.swift`, `TrayView.swift` | File tray |
 | `FileActions.swift` | AirDrop, image conversion and zip, shared by the tray and the Basket |
 | `Basket.swift` | The drop target that appears when a dragged file is shaken |

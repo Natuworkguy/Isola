@@ -118,6 +118,12 @@ public sealed class Settings
     // Other
     public bool NotifyLinks { get; set; } = true;
     public bool ActivityLinks { get; set; } = true;
+
+    // Flash
+    /// <summary>What Flash plays itself, in the island, once Isola is paired with Flash (see FlashConnection).</summary>
+    public bool FlashMedia { get; set; } = true;
+    /// <summary>Where Flash listens: http://127.0.0.1:7433 when it runs on this PC. Empty means that.</summary>
+    public string FlashAddress { get; set; } = "";
     public bool Gestures { get; set; } = true;
     public bool HotKey { get; set; } = true;
     public int ClipboardLimit { get; set; } = 50;
