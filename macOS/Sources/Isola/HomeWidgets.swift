@@ -428,8 +428,12 @@ struct MediaWidget: View {
                 WidgetBar(value: monitor.duration > 0 ? monitor.position / monitor.duration : 0, color: monitor.tint)
                 HStack(spacing: 26) {
                     button("backward.fill", 13, monitor.previous)
+                        .disabled(!monitor.canPrevious)
+                        .opacity(monitor.canPrevious ? 1 : 0.35)
                     button(monitor.isPlaying ? "pause.fill" : "play.fill", 19, monitor.togglePlayPause)
                     button("forward.fill", 13, monitor.next)
+                        .disabled(!monitor.canNext)
+                        .opacity(monitor.canNext ? 1 : 0.35)
                 }
                 .frame(maxWidth: .infinity)
                 .disabled(monitor.isBackground)

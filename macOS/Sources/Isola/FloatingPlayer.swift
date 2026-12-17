@@ -171,11 +171,15 @@ struct FloatingPlayerView: View {
                     }
                     Spacer(minLength: 2)
                     scrubber
-                        .disabled(monitor.isBackground)
+                        .disabled(monitor.isBackground || !monitor.canSeek)
                     HStack(spacing: 22) {
                         control("backward.fill", 13, monitor.previous)
+                            .disabled(!monitor.canPrevious)
+                            .opacity(monitor.canPrevious ? 1 : 0.35)
                         control(monitor.isPlaying ? "pause.fill" : "play.fill", 19, monitor.togglePlayPause)
                         control("forward.fill", 13, monitor.next)
+                            .disabled(!monitor.canNext)
+                            .opacity(monitor.canNext ? 1 : 0.35)
                     }
                     // A background player cannot be reached by the Mac's media commands.
                     .disabled(monitor.isBackground)

@@ -68,7 +68,7 @@ struct NowPlayingView: View {
                     Spacer(minLength: 6)
 
                     scrubber
-                        .disabled(monitor.isBackground)
+                        .disabled(monitor.isBackground || !monitor.canSeek)
                     HStack {
                         Text(Self.format(displayPosition))
                         Spacer()
@@ -79,8 +79,12 @@ struct NowPlayingView: View {
 
                     HStack(spacing: 30) {
                         control("backward.fill", 17, monitor.previous)
+                            .disabled(!monitor.canPrevious)
+                            .opacity(monitor.canPrevious ? 1 : 0.35)
                         control(monitor.isPlaying ? "pause.fill" : "play.fill", 25, monitor.togglePlayPause)
                         control("forward.fill", 17, monitor.next)
+                            .disabled(!monitor.canNext)
+                            .opacity(monitor.canNext ? 1 : 0.35)
                     }
                     // A background player cannot be reached by the Mac's media commands.
                     .disabled(monitor.isBackground)
@@ -262,8 +266,12 @@ struct PlayerCard: View {
             if player.controllable {
                 HStack(spacing: 14) {
                     control("backward.fill", 13, .previous)
+                        .disabled(!player.canPrevious)
+                        .opacity(player.canPrevious ? 1 : 0.35)
                     control(player.isPlaying ? "pause.fill" : "play.fill", 19, .playPause)
                     control("forward.fill", 13, .next)
+                        .disabled(!player.canNext)
+                        .opacity(player.canNext ? 1 : 0.35)
                 }
             } else {
                 // The Mac's media commands cannot reach this app; a click brings it forward instead.
@@ -415,8 +423,12 @@ struct FocusedPlayer: View {
         if player.controllable {
             HStack(spacing: 28) {
                 control("backward.fill", 16, .previous)
+                    .disabled(!player.canPrevious)
+                    .opacity(player.canPrevious ? 1 : 0.35)
                 control(player.isPlaying ? "pause.fill" : "play.fill", 23, .playPause)
                 control("forward.fill", 16, .next)
+                    .disabled(!player.canNext)
+                    .opacity(player.canNext ? 1 : 0.35)
             }
             .frame(maxWidth: .infinity)
         } else {

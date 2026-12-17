@@ -684,6 +684,8 @@ struct OpeningSettings: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
 
+            FlashSettings()
+
             Section("Tabs") {
                 ForEach(IslandTab.allCases) { TabToggle(tab: $0) }
             }

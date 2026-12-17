@@ -49,6 +49,10 @@ enum Prefs {
     static let liveFocus = "live.focus"
     static let liveTV = "live.tv"
     static let activityLinks = "activityLinks"
+    /// What Flash plays itself, in the island, once Isola is paired with Flash (see FlashConnection).
+    static let flashMedia = "flash.media"
+    /// Where Flash listens: http://127.0.0.1:7433 when it runs on this Mac.
+    static let flashAddress = "flash.address"
     static let activitiesOnly = "activitiesOnly"
     static let lockScreen = "lockScreen"
     /// How the lock screen shows linked Live Activities: a card drawn over the lock screen, or notifications.
@@ -133,6 +137,7 @@ enum Prefs {
             liveFocus: true,
             liveTV: true,
             activityLinks: true,
+            flashMedia: true,
             gestures: true,
             hotKey: true,
             floatingPlayer: false,

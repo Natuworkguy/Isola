@@ -22,6 +22,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         let state = AppState.shared
         state.clipboard.start()
         state.nowPlaying.start()
+        FlashConnection.shared.start()
         Lyrics.shared.follow(state.nowPlaying)
         ControllerRumble.shared.start()
         state.live.start()
