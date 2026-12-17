@@ -11,6 +11,9 @@ final class LockScreen: NSObject, ObservableObject {
     static let shared = LockScreen()
 
     private static let prefix = "isola.lock."
+    /// The kind of notification Isola posts for the lock screen, with its Dismiss button.
+    private static let category = "isola.lock"
+    private static let dismissAction = "isola.lock.dismiss"
     /// Updates come no closer together than this, unless the step changed or it ended.
     private static let minimumGap: TimeInterval = 6
 
@@ -32,6 +35,9 @@ final class LockScreen: NSObject, ObservableObject {
     /// Cards of activities that ended while locked, saying they finished, until unlock.
     private var endedCards: [String: LockItem] = [:]
     private var sampleTimer: Timer?
+    /// What was dismissed on the lock screen: kept away until the Mac next locks. Activities that start after that
+    /// still show.
+    private var dismissed: Set<String> = []
 
     private var enabled: Bool { UserDefaults.standard.bool(forKey: Prefs.lockScreen) }
     /// Cards over the lock screen, rather than notifications: the style asks for them and macOS lets Isola draw there.
@@ -44,6 +50,10 @@ final class LockScreen: NSObject, ObservableObject {
         // Shown even while Isola is the app in front, as when its Settings are open: macOS keeps an app's own
         // notifications to itself then, unless it says otherwise.
         center.delegate = self
+        // A Dismiss button on each lock screen notification; closing one counts too.
+        let dismiss = UNNotificationAction(identifier: Self.dismissAction, title: "Dismiss", options: [])
+        center.setNotificationCategories([UNNotificationCategory(identifier: Self.category, actions: [dismiss],
+                                                                 intentIdentifiers: [], options: [.customDismissAction])])
         let system = DistributedNotificationCenter.default()
         system.addObserver(self, selector: #selector(didLock),
                            name: .init("com.apple.screenIsLocked"), object: nil)
@@ -113,6 +123,7 @@ final class LockScreen: NSObject, ObservableObject {
 
     @objc private func didLock() {
         locked = true
+        dismissed = []
         let count = AppState.shared.activities.filter { ActivityLink.ids.contains($0.id) }.count
         lastSeen = "Saw the Mac lock at \(Self.time()), with \(count) activit\(count == 1 ? "y" : "ies") from apps."
         changed(AppState.shared.activities)
@@ -151,8 +162,30 @@ final class LockScreen: NSObject, ObservableObject {
         }
     }
 
+    /// The Dismiss button over the lock screen: the cards showing go until the Mac next locks, Try it's sample too.
+    func dismiss() {
+        dismissed.formUnion(shownCards.keys)
+        if sampleArmed {
+            sampleArmed = false
+            trying = false
+            sampleTimer?.invalidate()
+        }
+        endedCards = [:]
+        shownCards = [:]
+        LockScreenOverlay.shared.hide(animated: true)
+        lastSeen = "Dismissed the lock screen cards at \(Self.time())."
+    }
+
+    /// A notification's Dismiss, or the notification closed: it stays away until the Mac next locks.
+    private func dismissNotification(_ id: String) {
+        dismissed.insert(id)
+        center.removeDeliveredNotifications(withIdentifiers: [Self.prefix + id])
+        lastSeen = "Dismissed \"\(shown[id]?.title ?? "a notification")\" at \(Self.time())."
+    }
+
     /// Every lock-screen card and notification of Isola's, gone.
     private func clear() {
+        dismissed = []
         LockScreenOverlay.shared.hide()
         endedCards = [:]
         shownCards = [:]
@@ -177,7 +210,7 @@ final class LockScreen: NSObject, ObservableObject {
             showCards(linked)
             return
         }
-        for activity in linked {
+        for activity in linked where !dismissed.contains(activity.id) {
             let step = activity.steps.first { $0.state == .active }?.text ?? ""
             let body = Self.body(activity)
             if let last = shown[activity.id] {
@@ -189,7 +222,7 @@ final class LockScreen: NSObject, ObservableObject {
             shown[activity.id] = (body, step, Date(), title)
         }
         // Ended while locked: its notification says it finished, and stays until unlock.
-        for id in shown.keys where !linked.contains(where: { $0.id == id }) {
+        for id in shown.keys where !dismissed.contains(id) && !linked.contains(where: { $0.id == id }) {
             if let last = shown[id], last.body != Self.finished {
                 post(id: id, title: last.title, body: Self.finished, first: false)
                 shown[id] = (Self.finished, "", Date(), last.title)
@@ -201,7 +234,7 @@ final class LockScreen: NSObject, ObservableObject {
 
     /// The cards over the lock screen: each running activity, then each that ended while locked, and Try it's sample.
     private func showCards(_ linked: [LiveActivity]) {
-        var items = linked.map(LockItem.init)
+        var items = linked.filter { !dismissed.contains($0.id) }.map(LockItem.init)
         for (id, card) in shownCards where id != "isola.sample" && endedCards[id] == nil
             && !linked.contains(where: { $0.id == id }) {
             var done = card
@@ -258,6 +291,7 @@ final class LockScreen: NSObject, ObservableObject {
         content.threadIdentifier = "isola.activities"
         content.sound = nil
         content.interruptionLevel = first ? .active : .passive
+        content.categoryIdentifier = Self.category
         let request = UNNotificationRequest(identifier: Self.prefix + id, content: content, trigger: nil)
         center.add(request) { error in
             DispatchQueue.main.async {
@@ -293,5 +327,16 @@ extension LockScreen: UNUserNotificationCenterDelegate {
                                 withCompletionHandler completionHandler:
                                 @escaping (UNNotificationPresentationOptions) -> Void) {
         completionHandler([.banner, .list])
+    }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                withCompletionHandler completionHandler: @escaping () -> Void) {
+        let id = response.notification.request.identifier
+        let action = response.actionIdentifier
+        if id.hasPrefix(Self.prefix), action == Self.dismissAction || action == UNNotificationDismissActionIdentifier {
+            let activity = String(id.dropFirst(Self.prefix.count))
+            DispatchQueue.main.async { self.dismissNotification(activity) }
+        }
+        completionHandler()
     }
 }

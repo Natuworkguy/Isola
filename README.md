@@ -156,7 +156,8 @@ notch or the top edge.
 - **Lock screen:** macOS hides the text of notifications while the Mac is locked, so Isola draws its own cards over the
   lock screen for those Live Activities from apps and scripts, updating in place. Pick their look in Settings,
   Notifications, with a preview: Island (a black pill under the clock), Glass, Minimal, Colour, or plain macOS
-  notifications. Unlocking clears them. One switch, in Settings or the menu bar menu, turns this off.
+  notifications. Dismiss, above the cards, sends them away until the Mac locks again, and unlocking clears them.
+  One switch, in Settings or the menu bar menu, turns this off.
 - **File Tray:** drop files in, drag them back out, AirDrop or share them, zip them to Downloads, convert images,
   shrink them to send, combine PDFs and images into one PDF, or copy the text in an image. It takes Mail messages and
   pictures from web pages too. Watched folders (Downloads, say) put their new files in it by themselves.

@@ -51,14 +51,32 @@ final class LockScreenOverlay {
 
     var available: Bool { space.ready }
 
+    /// How wide the cards are.
+    static let cardWidth: CGFloat = 380
+    /// Room around the cards inside the window, for their shadows.
+    static let margin: CGFloat = 24
+    /// Where the cards start, down from the top of the screen: a little below the lock screen's clock.
+    private static let top: CGFloat = 0.34
+    /// The height the cards and their button take, as last measured.
+    private var contentHeight: CGFloat = 0
+
     /// Shows ITEMS over the lock screen, or updates the cards already there.
     func show(_ items: [LockItem]) {
         guard available else { return }
+        let more = items.count > cards.items.count
         cards.style = LockStyle.current
         withAnimation(.spring(response: 0.5, dampingFraction: 0.82)) { cards.items = items }
         if window == nil { makeWindow() }
         guard let window else { return }
-        if let screen = NSScreen.screens.first, window.frame != screen.frame { window.setFrame(screen.frame, display: true) }
+        // The window is only as big as the cards, so the rest of the lock screen still takes clicks. A new card gets
+        // room at once; the measured height follows as soon as it is drawn.
+        if more || !window.isVisible {
+            place(max(contentHeight, Self.margin * 2 + 36 + CGFloat(items.count) * 92))
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
+                guard let self, !self.cards.items.isEmpty, self.contentHeight > 0 else { return }
+                self.place(self.contentHeight)
+            }
+        }
         if !window.isVisible {
             window.orderFrontRegardless()
             space.adopt(window)
@@ -66,26 +84,68 @@ final class LockScreenOverlay {
         startWatchdog()
     }
 
-    func hide() {
+    /// Takes the cards away: at once, or ANIMATED out, as when they are dismissed.
+    func hide(animated: Bool = false) {
         watchdog?.invalidate()
         watchdog = nil
-        cards.items = []
-        window?.orderOut(nil)
+        guard animated, window?.isVisible == true else {
+            cards.items = []
+            window?.orderOut(nil)
+            return
+        }
+        withAnimation(.easeOut(duration: 0.3)) { cards.items = [] }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
+            guard let self, self.cards.items.isEmpty else { return }
+            self.window?.orderOut(nil)
+        }
     }
 
     private func makeWindow() {
-        guard let screen = NSScreen.screens.first else { return }
-        let window = NSWindow(contentRect: screen.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        let window = LockPanel(contentRect: NSRect(x: 0, y: 0, width: Self.cardWidth + Self.margin * 2, height: 200),
+                               styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         window.isOpaque = false
         window.backgroundColor = .clear
         window.hasShadow = false
-        window.ignoresMouseEvents = true
+        window.hidesOnDeactivate = false
+        window.becomesKeyOnlyIfNeeded = true
         window.isReleasedWhenClosed = false
         window.canBecomeVisibleWithoutLogin = true
         window.level = NSWindow.Level(rawValue: Int(Int32.max - 2))
         window.collectionBehavior = [.fullScreenAuxiliary, .stationary, .canJoinAllSpaces, .ignoresCycle]
-        window.contentView = NSHostingView(rootView: LockCardsView(cards: cards))
+        let view = LockCardsView(cards: cards,
+                                 dismiss: { LockScreen.shared.dismiss() },
+                                 fit: { [weak self] height in self?.fit(height) })
+        let host = LockHostingView(rootView: view)
+        host.sizingOptions = []
+        window.contentView = host
         self.window = window
+    }
+
+    /// The window, HEIGHT tall, its top a little below the clock, in the middle of the main screen.
+    private func place(_ height: CGFloat) {
+        guard let window, let screen = NSScreen.screens.first?.frame, height > 0 else { return }
+        let width = Self.cardWidth + Self.margin * 2
+        let top = screen.maxY - (screen.height * Self.top).rounded() + Self.margin
+        let frame = NSRect(x: (screen.midX - width / 2).rounded(), y: top - height.rounded(.up),
+                           width: width, height: height.rounded(.up))
+        if window.frame != frame { window.setFrame(frame, display: true) }
+    }
+
+    /// The cards were drawn HEIGHT tall: the window grows at once, and shrinks once a card on its way out has gone.
+    private func fit(_ height: CGFloat) {
+        DispatchQueue.main.async { [weak self] in
+            guard let self, height > 0 else { return }
+            self.contentHeight = height
+            guard let window = self.window, window.isVisible, abs(window.frame.height - height) > 0.5 else { return }
+            if height > window.frame.height {
+                self.place(height)
+            } else {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { [weak self] in
+                    guard let self, self.contentHeight == height else { return }
+                    self.place(height)
+                }
+            }
+        }
     }
 
     /// Never left over the desktop: if the unlock was missed, the cards go as soon as the session is unlocked.
@@ -104,6 +164,18 @@ final class LockScreenOverlay {
         if let locked = session["CGSSessionScreenIsLocked"] as? Bool { return locked }
         return ((session["CGSSessionScreenIsLocked"] as? Int) ?? 0) != 0
     }
+}
+
+/// The window the cards are drawn in. It takes the Dismiss button's click without making Isola the app in front, and
+/// never takes the keyboard from the lock screen's password field.
+private final class LockPanel: NSPanel {
+    override var canBecomeKey: Bool { false }
+    override var canBecomeMain: Bool { false }
+}
+
+/// A click lands on the first try, though Isola isn't the app in front.
+private final class LockHostingView<Content: View>: NSHostingView<Content> {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
 
 /// A space above the lock screen, from SkyLight. Every function is looked up by name and checked, so a macOS that
@@ -145,23 +217,71 @@ private final class LockSpace {
     }
 }
 
-/// The cards, a little below the lock screen's clock.
+/// The cards, with the button that dismisses them above, at their right edge.
 struct LockCardsView: View {
     @ObservedObject var cards: LockCards
+    let dismiss: () -> Void
+    /// Told the height the cards take, margins included, each time it changes.
+    let fit: (CGFloat) -> Void
 
     var body: some View {
-        GeometryReader { geo in
-            VStack(spacing: 10) {
-                ForEach(cards.items) { item in
-                    LockCard(item: item, style: cards.style)
-                        .transition(.move(edge: .top).combined(with: .opacity).combined(with: .scale(scale: 0.92)))
-                }
+        VStack(alignment: .trailing, spacing: 10) {
+            if !cards.items.isEmpty {
+                LockDismissButton(style: cards.style, action: dismiss)
+                    .transition(.opacity)
             }
-            .frame(width: 380)
-            .frame(maxWidth: .infinity)
-            .padding(.top, geo.size.height * 0.34)
+            ForEach(cards.items) { item in
+                LockCard(item: item, style: cards.style)
+                    .transition(.move(edge: .top).combined(with: .opacity).combined(with: .scale(scale: 0.92)))
+            }
         }
+        .frame(width: LockScreenOverlay.cardWidth)
+        .padding(LockScreenOverlay.margin)
+        .fixedSize(horizontal: false, vertical: true)
+        .background(GeometryReader { geo in
+            Color.clear.preference(key: LockStackHeight.self, value: geo.size.height)
+        })
+        .onPreferenceChange(LockStackHeight.self) { fit($0) }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .ignoresSafeArea()
+    }
+}
+
+private struct LockStackHeight: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+}
+
+/// Sends the cards on the lock screen away until the Mac locks again.
+struct LockDismissButton: View {
+    let style: LockStyle
+    var action: () -> Void = {}
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                Image(systemName: "xmark")
+                    .font(.system(size: 9.5, weight: .bold))
+                Text("Dismiss")
+                    .font(.system(size: 12, weight: .semibold, design: .rounded))
+            }
+            .foregroundStyle(.white)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .background(Capsule().fill(fill))
+            .overlay(Capsule().strokeBorder(.white.opacity(hovering ? 0.32 : 0.16), lineWidth: 1))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .shadow(color: .black.opacity(0.25), radius: 8, y: 2)
+        .onHover { hovering = $0 }
+        .animation(.easeInOut(duration: 0.15), value: hovering)
+        .accessibilityLabel("Dismiss the cards on the lock screen")
+    }
+
+    private var fill: Color {
+        style == .island ? Color.black : Color.white.opacity(hovering ? 0.26 : 0.16)
     }
 }
 
@@ -272,10 +392,14 @@ struct LockCardPreview: View {
                     .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(.white.opacity(0.7)))
                     .foregroundStyle(.black)
                 } else {
-                    LockCard(item: LockItem(id: "preview", title: "Flash", symbol: "bolt.fill", tint: .orange,
-                                            body: "Step 2 of 4: Run the tests", progress: 0.4),
-                             style: style)
-                        .frame(width: 300)
+                    VStack(alignment: .trailing, spacing: 8) {
+                        LockDismissButton(style: style)
+                            .allowsHitTesting(false)
+                        LockCard(item: LockItem(id: "preview", title: "Flash", symbol: "bolt.fill", tint: .orange,
+                                                body: "Step 2 of 4: Run the tests", progress: 0.4),
+                                 style: style)
+                    }
+                    .frame(width: 300)
                 }
             }
             .padding(.vertical, 16)

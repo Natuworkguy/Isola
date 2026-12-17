@@ -807,8 +807,8 @@ struct NotifySettings: View {
             Section("Lock screen") {
                 Toggle("Show Live Activities on the lock screen", isOn: $lockScreen).setting("Show Live Activities on the lock screen")
                 Text(cards
-                     ? "While the Mac is locked, each Live Activity from an app or script (like Flash at work) is a card under the clock that updates as it goes, and says when it finished. macOS hides the text of notifications while locked, so Isola draws these itself. Unlocking clears them, and so does turning this off. It is in the menu bar menu too."
-                     : "While the Mac is locked, each Live Activity from an app or script (like Flash at work) is a notification that updates as it goes, and says when it finished. Unlocking clears them, and so does turning this off. It is in the menu bar menu too.")
+                     ? "While the Mac is locked, each Live Activity from an app or script (like Flash at work) is a card under the clock that updates as it goes, and says when it finished. macOS hides the text of notifications while locked, so Isola draws these itself. Dismiss, above the cards, sends them away until the Mac locks again. Unlocking clears them, and so does turning this off. It is in the menu bar menu too."
+                     : "While the Mac is locked, each Live Activity from an app or script (like Flash at work) is a notification that updates as it goes, and says when it finished. Dismissing one keeps it away until the Mac locks again. Unlocking clears them, and so does turning this off. It is in the menu bar menu too.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 if lockScreen {
@@ -817,7 +817,7 @@ struct NotifySettings: View {
                     }
                     .setting("Lock screen style")
                     LockCardPreview(style: lockStyle)
-                        .frame(height: 150)
+                        .frame(height: 186)
                         .padding(.vertical, 4)
                     Text(lockStyle == .notifications || LockScreenOverlay.shared.available ? lockStyle.blurb
                          : "This Mac doesn't let Isola draw over the lock screen, so notifications show instead.")
