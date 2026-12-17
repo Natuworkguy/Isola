@@ -129,12 +129,22 @@ enum NotifyLink {
 /// | `priority`  | `low` lets music keep the ears while this runs. |
 /// | `mic`       | `talking`, `listening`, `on` or `off`: it is using the microphone, in place of Isola's own dot and banner. Listening and talking show live bars for its icon. |
 /// | `peek`      | `1` shows its card now, `0` keeps it in the ears. By default the card shows when it starts and when its steps or lines change. |
+/// | `ttl`       | Seconds it lasts without another link, 10 to 7200. Default 300. Kept until a link changes it. |
+/// | `pid`       | The process keeping it: it ends as soon as that process quits. |
 ///
-/// Only the parameters given change. An activity ends after two hours without an update, and at most eight from
-/// links run at once. Like notify links, an activity only ever shows text.
+/// Only the parameters given change. The app keeps its activity going: one that hears nothing for `ttl` seconds
+/// ends (a countdown runs out first), as does one whose `pid` quits, so an app that stopped or crashed never leaves
+/// it behind. A link with only the id keeps it going and changes nothing. At most eight from links run at once.
+/// Like notify links, an activity only ever shows text.
 enum ActivityLink {
     static let maxActivities = 8
+    /// How long an activity lasts without a link, unless it says.
+    static let defaultLife: TimeInterval = 300
     private static var updated: [String: Date] = [:]
+    /// Each activity's own `ttl`, where it gave one.
+    private static var lives: [String: TimeInterval] = [:]
+    /// The process keeping each activity, where it named one.
+    private static var owners: [String: pid_t] = [:]
     private static var sweeper: Timer?
     /// The activities other apps keep going through links (Flash, through flash-isola), as the lock screen shows.
     static var ids: Set<String> { Set(updated.keys) }
@@ -148,7 +158,7 @@ enum ActivityLink {
         else { return }
         let state = AppState.shared
         if url.path.lowercased().hasPrefix("/end") {
-            updated[id] = nil
+            forget(id)
             state.endActivity(id)
             return
         }
@@ -162,8 +172,26 @@ enum ActivityLink {
             || (values["peek"] != "0" && (existing == nil || (stepsChanged && !activity.steps.isEmpty)
                 || (linesChanged && !activity.lines.isEmpty)))
         updated[id] = Date()
+        if let raw = values["ttl"], let seconds = Double(raw), seconds.isFinite {
+            lives[id] = min(max(seconds, 10), 7200)
+        }
+        if let raw = values["pid"], let pid = Int32(raw), pid > 1 { owners[id] = pid }
         state.setActivity(activity, peek: peek)
         startSweeping()
+    }
+
+    private static func forget(_ id: String) {
+        updated[id] = nil
+        lives[id] = nil
+        owners[id] = nil
+    }
+
+    /// Whether the activity ID has been left behind: nothing heard for its life (a countdown still running keeps it),
+    /// or the process keeping it has quit.
+    private static func stale(_ id: String, heard: Date, now: Date) -> Bool {
+        if let pid = owners[id], kill(pid, 0) != 0, errno == ESRCH { return true }
+        if let ends = AppState.shared.activity(id)?.endsAt, ends > now { return false }
+        return now.timeIntervalSince(heard) > (lives[id] ?? defaultLife)
     }
 
     static func apply(_ values: [String: String], to activity: inout LiveActivity) {
@@ -223,13 +251,15 @@ enum ActivityLink {
         return Array(parsed.suffix(6))
     }
 
-    /// Ends activities from links that have not been updated for two hours: their app has probably gone.
+    /// Ends activities from links that their app has stopped keeping going, a few seconds after.
     private static func startSweeping() {
         guard sweeper == nil else { return }
-        let timer = Timer(timeInterval: 60, repeats: true) { _ in
-            let stale = updated.filter { Date().timeIntervalSince($0.value) > 2 * 3600 }.map(\.key)
-            for id in stale {
-                updated[id] = nil
+        let timer = Timer(timeInterval: 5, repeats: true) { _ in
+            let now = Date()
+            // One that ended some other way is no longer kept.
+            for id in updated.keys where AppState.shared.activity(id) == nil { forget(id) }
+            for (id, heard) in updated where stale(id, heard: heard, now: now) {
+                forget(id)
                 AppState.shared.endActivity(id)
             }
         }

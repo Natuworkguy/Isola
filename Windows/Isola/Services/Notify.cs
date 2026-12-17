@@ -128,13 +128,23 @@ static class Notify
 /// trailing (up to 8 characters), countdown or elapsed (seconds), priority (low lets music keep the ears), mic
 /// (talking, listening, on or off: it is using the microphone, in place of Isola's own dot and banner; listening and
 /// talking show live bars for its icon), and peek
-/// (1 shows its card now, 0 keeps it in the ears; by default the card shows when it starts and when its steps or lines change). Only the parameters
-/// given change. An activity ends after two hours without an update, and at most eight from links run at once.
+/// (1 shows its card now, 0 keeps it in the ears; by default the card shows when it starts and when its steps or lines change), ttl (seconds it
+/// lasts without another link, 10 to 7200, default 300, kept until a link changes it) and pid (the process keeping it:
+/// it ends as soon as that process quits). Only the parameters given change. The app keeps its activity going: one
+/// that hears nothing for its ttl ends (a countdown runs out first), as does one whose pid quits, so an app that
+/// stopped or crashed never leaves it behind. A link with only the id keeps it going and changes nothing. At most
+/// eight from links run at once.
 /// </summary>
 static class ActivityLinks
 {
     const int MaxActivities = 8;
+    /// <summary>How long an activity lasts without a link, unless it says.</summary>
+    const double DefaultLife = 300;
     static readonly Dictionary<string, DateTime> updated = new();
+    /// <summary>Each activity's own ttl, where it gave one.</summary>
+    static readonly Dictionary<string, double> lives = new();
+    /// <summary>The process keeping each activity, where it named one.</summary>
+    static readonly Dictionary<string, int> owners = new();
     static System.Windows.Threading.DispatcherTimer? sweeper;
 
     public static bool Handle(string url)
@@ -148,7 +158,7 @@ static class ActivityLinks
             || !id.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or '_')) return true;
         if (uri.AbsolutePath.StartsWith("/end", StringComparison.OrdinalIgnoreCase))
         {
-            updated.Remove(id);
+            Forget(id);
             Activities.End(id);
             return true;
         }
@@ -161,9 +171,46 @@ static class ActivityLinks
             || (values.GetValueOrDefault("peek") != "0" && (existing is null || (stepsChanged && activity.Steps.Count > 0)
                 || (linesChanged && activity.Lines.Count > 0)));
         updated[id] = DateTime.UtcNow;
+        if (values.TryGetValue("ttl", out var ttl) && Number(ttl) is { } life && double.IsFinite(life))
+            lives[id] = Math.Clamp(life, 10, 7200);
+        if (values.TryGetValue("pid", out var raw) && int.TryParse(raw, out var pid) && pid > 4) owners[id] = pid;
         Activities.Set(activity, peek);
         StartSweeping();
         return true;
+    }
+
+    static void Forget(string id)
+    {
+        updated.Remove(id);
+        lives.Remove(id);
+        owners.Remove(id);
+    }
+
+    /// <summary>Whether the activity has been left behind: nothing heard for its life (a countdown still running keeps
+    /// it), or the process keeping it has quit.</summary>
+    static bool Stale(string id, DateTime heard, DateTime now)
+    {
+        if (owners.TryGetValue(id, out var pid) && !Running(pid)) return true;
+        if (Activities.Find(id)?.EndsAt is { } ends && ends > now) return false;
+        return (now - heard).TotalSeconds > lives.GetValueOrDefault(id, DefaultLife);
+    }
+
+    static bool Running(int pid)
+    {
+        try
+        {
+            using var process = System.Diagnostics.Process.GetProcessById(pid);
+            return !process.HasExited;
+        }
+        catch (ArgumentException)
+        {
+            return false;
+        }
+        catch
+        {
+            // Not ours to look at: still there.
+            return true;
+        }
     }
 
     static LiveActivity Apply(Dictionary<string, string> values, LiveActivity a)
@@ -227,16 +274,19 @@ static class ActivityLinks
         return list.Skip(Math.Max(0, list.Count - 6)).ToList();
     }
 
-    /// <summary>Ends activities from links that have not been updated for two hours: their app has probably gone.</summary>
+    /// <summary>Ends activities from links that their app has stopped keeping going, a few seconds after.</summary>
     static void StartSweeping()
     {
         if (sweeper is not null) return;
-        sweeper = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };
+        sweeper = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
         sweeper.Tick += (_, _) =>
         {
-            foreach (var id in updated.Where(u => DateTime.UtcNow - u.Value > TimeSpan.FromHours(2)).Select(u => u.Key).ToList())
+            var now = DateTime.UtcNow;
+            // One that ended some other way is no longer kept.
+            foreach (var id in updated.Keys.Where(id => Activities.Find(id) is null).ToList()) Forget(id);
+            foreach (var id in updated.Where(u => Stale(u.Key, u.Value, now)).Select(u => u.Key).ToList())
             {
-                updated.Remove(id);
+                Forget(id);
                 Activities.End(id);
             }
         };

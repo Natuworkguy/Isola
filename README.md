@@ -283,9 +283,19 @@ open -g "isola://activity?id=talk&title=Flash&symbol=waveform&color=d97757&mic=l
 | `priority` | `low` lets music keep the ears while this runs. |
 | `mic` | `talking`, `listening`, `on` or `off`: the activity is using the microphone, so Isola's own orange dot and "Microphone in use" banner stay away while it runs. While `listening` or `talking`, live bars take the place of its icon, calm while it waits and lively while you speak. |
 | `peek` | `1` shows the card now, `0` keeps it in the ears. By default it shows when the steps or lines change. |
+| `ttl` | Seconds the activity lasts without another link, 10 to 7200. Default 300. Kept until a link changes it. |
+| `pid` | The process keeping the activity, such as your script or app: it ends as soon as that process quits. |
 
-Only the parameters you give change. An activity ends on its own after two hours without an update, and at most
-eight from links run at once. Like notify links, activities only ever show text. They can be switched off in
+Only the parameters you give change. Your app keeps its activity going: an activity that hears nothing for its `ttl`
+ends (a countdown runs out first), and so does one whose `pid` quits, so an app that stopped or crashed never leaves
+it behind counting up. A link with only the id keeps it going and changes nothing, so a long quiet stretch needs one
+now and then:
+
+```bash
+open -g "isola://activity?id=build"
+```
+
+End it yourself with `/end` when the work is over. At most eight activities from links run at once. Like notify links, activities only ever show text. They can be switched off in
 Settings, Island, Notifications. [flash-isola](https://github.com/Natuworkguy/flash-isola) uses this to show
 [Flash](https://github.com/Natuworkguy/Flash)'s plan as a live checklist, and a "Hey Flash" conversation as it is
 spoken.

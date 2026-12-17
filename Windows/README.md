@@ -91,6 +91,9 @@ melts back up into the top edge, as on the Mac.
   start "" "isola://activity/end?id=build"
   ```
 
+  The app keeps its activity going: one that hears nothing for its `ttl` (300 seconds unless it says) ends, and so
+  does one whose `pid` quits. A link with only the id keeps it going.
+
 - **Gestures and a shortcut:** scroll or swipe down on the island to open it and up on its top edge to close it,
   swipe sideways over the music to skip tracks, or press Ctrl+Alt+A from anywhere.
 - **Notifications from anything:** apps and scripts can show a banner with an `isola://notify` link:
