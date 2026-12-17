@@ -3,8 +3,8 @@ import Security
 import SwiftUI
 
 /// Isola as one of Flash's paired devices, for the music Flash plays itself: on this Mac with no window, on Flash
-/// Bot, or on speakers. Flash's Devices page gives Isola a six-digit code, traded once for a key kept in the
-/// keychain. Isola then asks what plays, follows Flash's event stream for every change, and shows it in the island
+/// Bot, or on speakers. Flash hands Isola a six-digit code in an isola://pair link,
+/// traded once for a key kept in the keychain. Isola then asks what plays, follows Flash's event stream for every change, and shows it in the island
 /// like any other player. Play and pause, seek, previous and next go back to Flash.
 ///
 /// The protocol is Flash's own (docs/NOW_PLAYING.md in Flash): `music-now` once, `now-playing` events after, and
@@ -101,11 +101,21 @@ final class FlashConnection: NSObject, ObservableObject, URLSessionDataDelegate 
 
     // MARK: Pairing
 
-    /// Trades CODE, from Flash's Devices page, for a key, at ADDRESS.
+    /// An isola://pair?address=…&code=… link, opened by Flash on this Mac: Isola pairs itself, no typing. Only an
+    /// address on this Mac is taken, so a web page can't point Isola at a Flash somewhere else.
+    static func handlePairLink(_ url: URL) {
+        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        func value(_ name: String) -> String { items.first { $0.name == name }?.value ?? "" }
+        guard let base = normalized(value("address")), let host = URLComponents(string: base)?.host?.lowercased(),
+              ["127.0.0.1", "localhost", "::1", "[::1]"].contains(host) else { return }
+        shared.pair(code: value("code"), address: base)
+    }
+
+    /// Trades CODE, which Flash handed over in its pair link, for a key, at ADDRESS.
     func pair(code: String, address typed: String) {
         let digits = code.filter(\.isNumber)
         guard digits.count == 6 else {
-            pairError = "The code is the six digits on Flash's Devices page, under Isola."
+            pairError = "That pairing link had no code in it."
             return
         }
         guard let base = Self.normalized(typed) else {
@@ -142,7 +152,7 @@ final class FlashConnection: NSObject, ObservableObject, URLSessionDataDelegate 
                 } else if error != nil {
                     self.pairError = "Flash didn't answer at \(base). Is it running there?"
                 } else {
-                    self.pairError = "That didn't work. Make a new code on Flash and try again."
+                    self.pairError = "That didn't work. Restart Flash and it pairs Isola again."
                 }
             }
         }.resume()
@@ -422,18 +432,16 @@ enum FlashKey {
     }
 }
 
-/// Settings, Island: Flash's music in the island, and pairing with Flash.
+/// Settings, Island: Flash's music in the island. Flash pairs Isola by itself, through an isola://pair link, so
+/// there is nothing to type here: once paired, where it stands, and Unpair.
 struct FlashSettings: View {
     @AppStorage(Prefs.flashMedia) private var flashMedia = true
     @ObservedObject private var flash = FlashConnection.shared
-    @State private var code = ""
-    @State private var address = FlashConnection.shared.address
 
     var body: some View {
         Section("Flash") {
             Toggle("Show what Flash plays", isOn: $flashMedia).setting("Show what Flash plays")
                 .onChange(of: flashMedia) { _, _ in flash.refresh() }
-                .onChange(of: flash.isPaired) { _, paired in if paired { code = "" } }
             Text("Music Flash plays itself shows in the island like any other player, with its controls: on this Mac, on Flash Bot or on speakers.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -450,23 +458,14 @@ struct FlashSettings: View {
                 }
                 .setting("Pair with Flash")
             } else {
-                if flash.status == .signedOut {
-                    Text("Flash took Isola off its Devices page. Pair again to show what it plays.")
-                        .font(.caption)
-                        .foregroundStyle(.orange)
-                }
-                TextField("Flash's address", text: $address, prompt: Text(FlashConnection.defaultAddress))
-                TextField("Code from Flash", text: $code, prompt: Text("Six digits"))
-                    .onSubmit { pair() }
                 HStack(spacing: 12) {
-                    Button("Pair with Flash") { pair() }
-                        .disabled(flash.pairing || code.filter(\.isNumber).count != 6)
+                    Text(flash.pairing ? "Pairing\u{2026}" : "Not paired")
                     if flash.pairing { ProgressView().controlSize(.small) }
                     Spacer(minLength: 0)
                 }
                 .setting("Pair with Flash")
                 Text(flash.pairError.isEmpty
-                     ? "On Flash, open Devices and make a code under Isola. Leave the address as it is when Flash runs on this Mac."
+                     ? "Flash pairs Isola by itself when it starts on this Mac, with nothing to type."
                      : flash.pairError)
                     .font(.caption)
                     .foregroundStyle(flash.pairError.isEmpty ? Color.secondary : Color.orange)
@@ -482,10 +481,5 @@ struct FlashSettings: View {
         case .unreachable(let why): return "\(why) Trying again."
         case .unpaired, .signedOut: return ""
         }
-    }
-
-    private func pair() {
-        guard !flash.pairing, code.filter(\.isNumber).count == 6 else { return }
-        flash.pair(code: code, address: address)
     }
 }

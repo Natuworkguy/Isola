@@ -79,7 +79,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         others.filter { !$0.isTerminated }.forEach { $0.forceTerminate() }
     }
 
-    /// isola://notify and isola://activity links from other apps and scripts, and files opened with Isola
+    /// isola://notify, isola://activity and isola://pair links from other apps and scripts, and files opened with Isola
     /// (`open -a Isola report.pdf`, or dropped on its icon), which go to the File Tray.
     func application(_ application: NSApplication, open urls: [URL]) {
         let files = urls.filter(\.isFileURL)
@@ -93,6 +93,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         for url in urls where !url.isFileURL {
             if url.host?.lowercased() == "activity" {
                 ActivityLink.handle(url)
+            } else if url.host?.lowercased() == "pair" {
+                FlashConnection.handlePairLink(url)
             } else {
                 NotifyLink.handle(url)
             }

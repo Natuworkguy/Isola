@@ -89,6 +89,7 @@ static class Hub
     public static void HandleLink(string url)
     {
         if (ActivityLinks.Handle(url)) return;
+        if (Services.FlashConnection.HandlePairLink(url)) return;
         if (!Settings.Current.NotifyLinks) return;
         var banner = Notify.Parse(url, out var seconds, out var sound);
         if (banner is null) return;

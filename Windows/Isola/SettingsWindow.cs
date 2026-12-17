@@ -509,18 +509,14 @@ sealed class SettingsWindow : Window
     }
 
     /// <summary>
-    /// Flash: what Flash plays, in the island. Pairing trades the code from Flash's Devices page for a key; once paired,
-    /// where it stands with Flash, and Unpair. It follows the connection while it's on screen.
+    /// Flash: what Flash plays, in the island. Flash pairs Isola by itself, through an isola://pair link, so there is
+    /// nothing to type here; once paired, where it stands with Flash, and Unpair. It follows the connection while it's on screen.
     /// </summary>
     void FlashSection()
     {
         var s = Settings.Current;
         var flash = Services.FlashConnection.Shared;
         var body = new StackPanel();
-        var address = Field(flash.Address, 230);
-        var code = Field("", 110);
-        void Pair() => flash.Pair(code.Text, address.Text);
-        code.KeyDown += (_, e) => { if (e.Key == Key.Enter) Pair(); };
         void Paint()
         {
             body.Children.Clear();
@@ -531,7 +527,6 @@ sealed class SettingsWindow : Window
             }
             if (flash.IsPaired)
             {
-                code.Text = "";
                 Add(Row($"Paired with Flash at {flash.Address}", Button("Unpair", flash.Unpair)));
                 var line = flash.Status switch
                 {
@@ -544,19 +539,9 @@ sealed class SettingsWindow : Window
                 if (line.Length > 0) Add(Caption(line));
                 return;
             }
-            if (flash.Status == Services.FlashConnection.State.SignedOut)
-                Add(Caption("Flash took Isola off its Devices page. Pair again to show what it plays."));
-            Add(Row("Flash's address", address));
-            Add(Row("Code from Flash", code));
-            var pair = (Border)Button(flash.Pairing ? "Pairing\u2026" : "Pair with Flash", () => { if (!flash.Pairing) Pair(); });
-            pair.Background = Ui.Brush(Accent);
-            Ui.Hover(pair, Ui.Brush(Accent), Ui.Brush(Ui.Rgb(64, 156, 255)));
-            // Under the fields, lined up with them, never in the middle.
-            pair.HorizontalAlignment = HorizontalAlignment.Left;
-            pair.Margin = new Thickness(12, 10, 12, 10);
-            Add(pair);
+            Add(Caption(flash.Pairing ? "Pairing\u2026" : "Not paired."));
             var help = (TextBlock)Caption(flash.PairError.Length > 0 ? flash.PairError
-                : "On Flash, open Devices and make a code under Isola. Leave the address as it is when Flash runs on this PC.");
+                : "Flash pairs Isola by itself when it starts on this PC, with nothing to type.");
             if (flash.PairError.Length > 0) help.Foreground = Ui.Brush(Ui.Orange);
             Add(help);
         }

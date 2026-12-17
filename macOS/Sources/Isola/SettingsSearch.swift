@@ -59,7 +59,7 @@ enum SettingsIndex {
             .init(title: "Show what Flash plays", page: .island, section: "Flash",
                   keywords: "flash music bot speakers airplay media player now playing"),
             .init(title: "Pair with Flash", page: .island, section: "Flash",
-                  keywords: "flash pair code devices connect unpair address"),
+                  keywords: "flash pair connect unpair"),
 
             // Look
             .init(title: "Hide in full-screen apps and videos", page: .look, section: "Where", keywords: "fullscreen games movies"),

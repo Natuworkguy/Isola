@@ -19,8 +19,8 @@ namespace Isola.Services;
 
 /// <summary>
 /// Isola as one of Flash's paired devices, for the music Flash plays itself: on this PC with no window, on Flash Bot,
-/// or on speakers. Flash's Devices page gives Isola a six-digit code, traded once for a key kept in Windows' credential
-/// locker. Isola then asks what plays, follows Flash's event stream for every change, and shows it in the island like
+/// or on speakers. Flash hands Isola a six-digit code in an isola://pair link, traded once for a key kept in
+/// Windows' credential locker. Isola then asks what plays, follows Flash's event stream for every change, and shows it in the island like
 /// any other player. Play and pause, seek, previous and next go back to Flash.
 ///
 /// The protocol is Flash's own (docs/NOW_PLAYING.md in Flash): music-now once, now-playing events after, and
@@ -106,12 +106,25 @@ public sealed class FlashConnection
 
     // MARK: Pairing
 
-    /// <summary>Trades CODE, from Flash's Devices page, for a key, at the address typed.</summary>
+    /// <summary>An isola://pair?address=…&amp;code=… link, opened by Flash on this PC: Isola pairs itself, no typing.
+    /// Only an address on this PC is taken, so a web page can't point Isola at a Flash somewhere else.</summary>
+    public static bool HandlePairLink(string url)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || !uri.Host.Equals("pair", StringComparison.OrdinalIgnoreCase))
+            return false;
+        var query = Notify.Query(uri);
+        var address = Normalized(query.GetValueOrDefault("address") ?? "");
+        if (address is null || !Uri.TryCreate(address, UriKind.Absolute, out var at) || !at.IsLoopback) return true;
+        Shared.Pair(query.GetValueOrDefault("code") ?? "", address);
+        return true;
+    }
+
+    /// <summary>Trades CODE, which Flash handed over in its pair link, for a key, at ADDRESS.</summary>
     public async void Pair(string code, string typed)
     {
         var digits = new string(code.Where(char.IsDigit).ToArray());
         var address = Normalized(typed);
-        PairError = digits.Length != 6 ? "The code is the six digits on Flash's Devices page, under Isola."
+        PairError = digits.Length != 6 ? "That pairing link had no code in it."
             : address is null ? $"That isn't an address, like {DefaultAddress}." : "";
         if (PairError.Length > 0 || address is null)
         {
@@ -146,7 +159,7 @@ public sealed class FlashConnection
                 Changed?.Invoke();
                 return;
             }
-            PairError = Get(json, "error") is { Length: > 0 } said ? said : "That didn't work. Make a new code on Flash and try again.";
+            PairError = Get(json, "error") is { Length: > 0 } said ? said : "That didn't work. Restart Flash and it pairs Isola again.";
         }
         catch
         {
