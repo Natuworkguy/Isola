@@ -141,6 +141,8 @@ public sealed class FlashConnection
                 Content = new StringContent(JsonSerializer.Serialize(new Dictionary<string, string>
                 {
                     ["code"] = digits, ["name"] = name.Length > 40 ? name[..40] : name,
+                    // Software, not a device: listed with the apps where it pairs.
+                    ["kind"] = "app",
                 }), Encoding.UTF8, "application/json"),
             };
             request.Headers.TryAddWithoutValidation("User-Agent", Agent);

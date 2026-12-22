@@ -132,6 +132,8 @@ final class FlashConnection: NSObject, ObservableObject, URLSessionDataDelegate 
         request.setValue(Self.agent, forHTTPHeaderField: "User-Agent")
         request.httpBody = try? JSONSerialization.data(withJSONObject: [
             "code": digits, "name": String("Isola on \(computer)".prefix(40)),
+            // Software, not a device: listed with the apps where it pairs.
+            "kind": "app",
         ])
         requests.dataTask(with: request) { [weak self] data, response, error in
             let code = (response as? HTTPURLResponse)?.statusCode ?? 0
