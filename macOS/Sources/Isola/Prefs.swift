@@ -75,6 +75,10 @@ enum Prefs {
     static let dictatePastes = "tool.dictate.pastes"
     static let toolSnap = "tool.snap"
     static let toolMenuBar = "tool.menuBar"
+    static let shortsHead = "shorts.head"
+    static let shortsReverseHead = "shorts.reverseHead"
+    static let shortsSwipe = "shorts.swipe"
+    static let shortsSiri = "shorts.siri"
     static let liveCalls = "live.calls"
     static let checkUpdates = "checkUpdates"
     /// Updates from the dev branch rather than releases; on to begin with for a copy installed from dev.
@@ -150,6 +154,10 @@ enum Prefs {
             dictatePastes: true,
             toolSnap: true,
             toolMenuBar: false,
+            shortsHead: false,
+            shortsReverseHead: false,
+            shortsSwipe: false,
+            shortsSiri: false,
             liveCalls: true,
             checkUpdates: true,
             devUpdates: Updater.channel == "dev",

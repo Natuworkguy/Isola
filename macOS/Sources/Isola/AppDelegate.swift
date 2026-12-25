@@ -32,6 +32,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         LockScreen.shared.start()
         WatchedFolders.shared.start()
         Shortcuts.shared.start()
+        ShortsRemote.shared.start()
         CallControls.shared.start()
         DownloadProgress.shared.start()
         MenuBarHider.shared.start()
@@ -95,6 +96,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 ActivityLink.handle(url)
             } else if url.host?.lowercased() == "pair" {
                 FlashConnection.handlePairLink(url)
+            } else if url.host?.lowercased() == "shorts" {
+                ShortsRemote.shared.handleShortcut(url)
             } else {
                 NotifyLink.handle(url)
             }
@@ -112,6 +115,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         AppState.shared.clipboard.stop()
         AppState.shared.nowPlaying.stop()
         ControllerRumble.shared.stop()
+        ShortsRemote.shared.stop()
     }
 
     private func buildStatusItem() {

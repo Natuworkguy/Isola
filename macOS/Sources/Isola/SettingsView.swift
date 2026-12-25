@@ -460,6 +460,11 @@ struct ToolSettings: View {
     @AppStorage(Prefs.toolSnap) private var snap = true
     @AppStorage(Prefs.toolMenuBar) private var menuBar = false
     @AppStorage(Prefs.liveCalls) private var calls = true
+    @AppStorage(Prefs.shortsHead) private var shortsHead = false
+    @AppStorage(Prefs.shortsReverseHead) private var reverseHead = false
+    @AppStorage(Prefs.shortsSwipe) private var shortsSwipe = false
+    @AppStorage(Prefs.shortsSiri) private var shortsSiri = false
+    @ObservedObject private var shorts = ShortsRemote.shared
     @State private var trusted = AXIsProcessTrusted()
 
     var body: some View {
@@ -505,6 +510,43 @@ struct ToolSettings: View {
                 tool("Call timer, Mute and Leave in Zoom, Teams, FaceTime", keys: Shortcuts.Action.mute.label, isOn: $calls).setting("Call timer, Mute and Leave in Zoom, Teams, FaceTime")
                 Text("The shortcut mutes the Mac's own microphone, so it works whatever the app.")
                     .font(.caption).foregroundStyle(.secondary)
+            }
+            Section("YouTube Shorts") {
+                Toggle("Scroll Shorts with AirPods head gestures", isOn: $shortsHead).setting("Scroll Shorts with AirPods head gestures")
+                if shortsHead {
+                    Toggle("Reverse up/down head gestures", isOn: $reverseHead).setting("Reverse up/down head gestures")
+                    Text("Nod down, then return to centre for the next Short. Nod up and return for the previous one. Wear compatible AirPods and allow Motion & Fitness.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Toggle("Scroll Shorts with AirPods volume swipes (experimental)", isOn: $shortsSwipe).setting("Scroll Shorts with AirPods volume swipes (experimental)")
+                if shortsSwipe {
+                    Text("Swipe up for next, down for previous. When a Short is in front and AirPods are the sound output, Isola treats volume changes (including keyboard volume keys) as swipes and restores the old master volume after sending the command. Not all AirPods report swipes; avoid min/max volume.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Toggle("Hey Siri shortcuts for Shorts", isOn: $shortsSiri).setting("Hey Siri shortcuts for Shorts")
+                if shortsSiri {
+                    HStack {
+                        Button("Add Next Short to Siri") { shorts.installShortcut(.next) }
+                        Button("Copy link") { shorts.copyShortcut(.next) }
+                    }
+                    HStack {
+                        Button("Add Previous Short to Siri") { shorts.installShortcut(.previous) }
+                        Button("Copy link") { shorts.copyShortcut(.previous) }
+                    }
+                    Text("Approve the import in Shortcuts, then say “Hey Siri, Next Short in Isola” or “Hey Siri, Previous Short in Isola” on this Mac. If import is unavailable, create a shortcut with the copied Open URLs action.")
+                        .font(.caption).foregroundStyle(.secondary)
+                    if !shorts.shortcutStatus.isEmpty {
+                        Text(shorts.shortcutStatus).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                if shortsHead || shortsSwipe || shortsSiri {
+                    Text(shorts.status).font(.caption).foregroundStyle(.secondary)
+                    if !trusted {
+                        Button("Allow Accessibility…") { MediaKeys.openAccessibilitySettings() }
+                    }
+                    Text("Only the active YouTube Shorts player in Safari or Chrome is controlled. Click the video first. No gestures act on other websites, text fields or the lock screen.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
             }
             Section("Menu bar") {
                 Toggle("Hide menu bar icons behind a chevron", isOn: $menuBar).setting("Hide menu bar icons behind a chevron")

@@ -356,3 +356,24 @@ In `macOS/Sources/Isola`:
 <br>
 
 <p align="center"><sub>Made by Natuworkguy. Free and open source, for Mac and PC.</sub></p>
+
+### AirPods controls for YouTube Shorts (macOS)
+
+In **Settings → Tools → YouTube Shorts**, independently enable head gestures,
+experimental volume swipes, or Siri shortcuts. Open a Short in Safari or Chrome
+and click its video. Isola requests normal macOS Accessibility and browser
+Automation access; Motion & Fitness is needed only for head gestures.
+
+- Nod down and return to centre for the next Short; nod up and return for the
+  previous one. Flip the direction switch if your device reports reversed tilt.
+- Swipe up/down on supported AirPods for next/previous. This uses changes to the
+  AirPods master volume, not a raw touch API, so keyboard volume keys and other
+  volume changes while Shorts is active also count. Isola restores the old
+  volume after sending the navigation command. At minimum/maximum volume or on
+  headphones without a settable master volume, a swipe may do nothing.
+- Choose **Add Next Short to Siri** and **Add Previous Short to Siri** and confirm
+  the Shortcuts imports. Then say “Hey Siri, Next Short in Isola” (or “Previous
+  Short in Isola”) to Siri on the Mac. If signing/importing is unavailable, use
+  **Copy link** and create an Open URLs shortcut with the indicated name.
+- Off by default. Only the verified active Shorts tab accepts navigation, no
+  background videos, text fields or lock screen. No microphone is opened by Isola.

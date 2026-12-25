@@ -1,0 +1,26 @@
+name: Shorts controls
+on:
+  push:
+    branches: [main, dev, "feature/**"]
+    paths:
+      - "macOS/Sources/Isola/Shorts*.swift"
+      - "macOS/Tests/ShortsLogic/**"
+      - "macOS/Resources/Info.plist"
+      - ".github/workflows/shorts-check.yml"
+  pull_request:
+    paths:
+      - "macOS/Sources/Isola/Shorts*.swift"
+      - "macOS/Tests/ShortsLogic/**"
+      - "macOS/Resources/Info.plist"
+      - ".github/workflows/shorts-check.yml"
+jobs:
+  macos:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check Shorts gesture logic
+        run: |
+          swiftc macOS/Sources/Isola/ShortsLogic.swift macOS/Tests/ShortsLogic/main.swift -o /tmp/isola-shorts-tests
+          /tmp/isola-shorts-tests
+      - name: Compile Isola and native motion integration
+        run: cd macOS && swift build

@@ -136,6 +136,9 @@ final class LiveActivities: NSObject {
         defer { lastVolume = now }
         // Each channel reports its own change; only show real ones.
         if let last = lastVolume, abs(last.level - now.level) < 0.001, last.muted == now.muted { return }
+        if let last = lastVolume, last.muted == now.muted {
+            ShortsRemote.shared.volumeChanged(device: outputDevice, from: last.level, to: now.level, muted: now.muted)
+        }
         guard enabled(Prefs.liveVolume) else { return }
         AppState.shared.showHUD(IslandHUD(kind: .volume, level: now.muted ? 0 : now.level, muted: now.muted))
     }

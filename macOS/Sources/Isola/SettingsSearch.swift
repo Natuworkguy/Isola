@@ -141,6 +141,12 @@ enum SettingsIndex {
                   keywords: "window snap halves quarters thirds tile"),
             .init(title: "Call timer, Mute and Leave in Zoom, Teams, FaceTime", page: .tools, section: "Calls",
                   keywords: "mute call meeting microphone"),
+            .init(title: "Scroll Shorts with AirPods head gestures", page: .tools, section: "YouTube Shorts",
+                  keywords: "head nod tilt next previous airpods"),
+            .init(title: "Reverse up/down head gestures", page: .tools, section: "YouTube Shorts", keywords: "invert nod motion"),
+            .init(title: "Scroll Shorts with AirPods volume swipes (experimental)", page: .tools, section: "YouTube Shorts",
+                  keywords: "airpods stem swipe volume"),
+            .init(title: "Hey Siri shortcuts for Shorts", page: .tools, section: "YouTube Shorts", keywords: "voice next previous siri shortcut"),
             .init(title: "Hide menu bar icons behind a chevron", page: .tools, section: "Menu bar",
                   keywords: "menu bar icons hide clean"),
 
