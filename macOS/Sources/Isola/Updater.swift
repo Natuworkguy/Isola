@@ -176,9 +176,6 @@ final class Updater: ObservableObject {
     func install() {
         guard !updating else { return }
         let dev = newer?.dev ?? Self.dev
-        // A release uses main's installer, and dev's until main has one; a dev build always uses dev's.
-        let raw = "https://raw.githubusercontent.com/\(Self.repo)"
-        let scripts = dev ? ["\(raw)/dev/install.sh"] : ["\(raw)/main/install.sh", "\(raw)/dev/install.sh"]
         var env = ProcessInfo.processInfo.environment
         env["ISOLA_LOG"] = Self.log.path
         // Into the folder this copy is in, when that's an Applications folder, rather than wherever install.sh picks.
@@ -186,10 +183,7 @@ final class Updater: ObservableObject {
         if folder == "/Applications" || folder == NSHomeDirectory() + "/Applications" { env["ISOLA_DEST"] = folder }
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/bash")
-        // The first installer that downloads is run, with --dev for a dev build.
-        let run = "exec >\"$ISOLA_LOG\" 2>&1; set -o pipefail; s=\"$(curl -fsSL \"$1\" || curl -fsSL \"$2\")\" || exit 1; shift 2; " +
-            "/bin/bash -c \"$s\" isola-install \"$@\""
-        process.arguments = ["-c", run, "isola-update", scripts[0], scripts.last!] + (dev ? ["--dev"] : [])
+        process.arguments = ["-c", Self.downloadInstaller, "isola-update", dev ? "dev" : "release"]
         process.environment = env
         process.standardInput = FileHandle.nullDevice
         process.standardOutput = FileHandle.nullDevice
@@ -208,6 +202,47 @@ final class Updater: ObservableObject {
         show(IslandBanner(symbol: "arrow.down.circle.fill", tint: .blue, title: "Updating Isola",
                           subtitle: dev ? "Building it takes a few minutes" : "It restarts when it's ready"), for: 5)
     }
+
+    /// Both endpoints are GitHub-owned and serve the same tracked installer. A transient raw CDN error (503)
+    /// must not make dev updates retry the same broken URL twice. Download completely before running anything.
+    static let downloadInstaller = #"""
+        exec >"$ISOLA_LOG" 2>&1
+        set -o pipefail
+        tmp="$(mktemp -d)" || exit 1
+        trap 'rm -rf "$tmp"' EXIT
+        installer="$tmp/install.sh"
+        repo="Natuworkguy/Isola"
+        fetch() {
+            curl -fsSL --retry 2 --retry-delay 1 --retry-max-time 25 --connect-timeout 10 --max-time 30 \
+                --proto '=https' --proto-redir '=https' "$@" -o "$installer"
+        }
+        valid() {
+            [ -s "$installer" ] &&
+                head -n 1 "$installer" | grep -Fxq '#!/usr/bin/env bash' &&
+                grep -Fq '# Isola installer for macOS.' "$installer" &&
+                /bin/bash -n "$installer"
+        }
+        install_from() {
+            local ref="$1"
+            echo "Downloading the Isola installer ($ref)."
+            if fetch "https://raw.githubusercontent.com/$repo/$ref/install.sh" && valid; then
+                return 0
+            fi
+            echo "Raw download unavailable; trying the GitHub API."
+            if fetch -H 'Accept: application/vnd.github.raw+json' \
+                "https://api.github.com/repos/$repo/contents/install.sh?ref=$ref" && valid; then
+                return 0
+            fi
+            return 1
+        }
+        if [ "$1" = dev ]; then
+            install_from dev || { echo "Could not download the dev installer from GitHub. Try again later."; exit 1; }
+            /bin/bash "$installer" --dev
+        else
+            install_from main || install_from dev || { echo "Could not download the installer from GitHub. Try again later."; exit 1; }
+            /bin/bash "$installer"
+        fi
+        """#
 
     /// The installer quits Isola when it succeeds, so getting here means it stopped (or left this copy running).
     private func stopped(_ code: Int32) {

@@ -23,6 +23,10 @@ jobs:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
+      - name: Check updater download fallbacks
+        run: |
+          python3 tests/test_macos_updater.py
+          python3 tests/test_macos_installer.py
       - name: Build Isola.app
         env:
           UNIVERSAL: "1"

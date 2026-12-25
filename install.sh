@@ -14,6 +14,10 @@ set -euo pipefail
 REPO="Natuworkguy/Isola"
 BRANCH="main"; DEV=""
 say() { printf '%s\n' "$*"; }
+download() {
+  curl -fsSL --retry 2 --retry-delay 1 --retry-max-time 60 --connect-timeout 10 --max-time 180 \
+    --proto '=https' --proto-redir '=https' "$@"
+}
 
 for arg in "$@"; do
   case "$arg" in
@@ -53,7 +57,7 @@ app=""
 # 1. The latest release, ready built (not for --dev)
 if [ -z "$DEV" ]; then
   say "Downloading the latest release of Isola."
-  if curl -fsSL -o "$tmp/Isola-macOS.zip" "https://github.com/$REPO/releases/latest/download/Isola-macOS.zip" 2>/dev/null; then
+  if download -o "$tmp/Isola-macOS.zip" "https://github.com/$REPO/releases/latest/download/Isola-macOS.zip" 2>/dev/null; then
     ditto -x -k "$tmp/Isola-macOS.zip" "$tmp/release" && [ -d "$tmp/release/Isola.app" ] && app="$tmp/release/Isola.app"
   fi
   [ -n "$app" ] || say "The latest release has no Mac download yet, so Isola will be built from source."
@@ -75,15 +79,30 @@ if [ -z "$app" ]; then
   fi
   say "Downloading Isola's source ($BRANCH)."
   # The branch's newest commit, so the build can say which one it is; without it, the branch as it is.
-  sha="$(curl -fsSL -H "Accept: application/vnd.github.sha" "https://api.github.com/repos/$REPO/commits/$BRANCH" 2>/dev/null || true)"
+  sha="$(download --max-time 15 -H "Accept: application/vnd.github.sha" "https://api.github.com/repos/$REPO/commits/$BRANCH" 2>/dev/null || true)"
+  export ISOLA_COMMIT=""
   if [[ "$sha" =~ ^[0-9a-f]{40}$ ]]; then
-    curl -fsSL "https://github.com/$REPO/archive/$sha.tar.gz" | tar -xz -C "$tmp"
-    export ISOLA_COMMIT="$sha"
+    archive="https://github.com/$REPO/archive/$sha.tar.gz"
   else
-    curl -fsSL "https://github.com/$REPO/archive/refs/heads/$BRANCH.tar.gz" | tar -xz -C "$tmp"
+    archive="https://github.com/$REPO/archive/refs/heads/$BRANCH.tar.gz"
+  fi
+  src=""
+  mkdir -p "$tmp/archive"
+  # Retries must not append partial gzip streams to tar: fetch fully, then extract.
+  if download -o "$tmp/source.tar.gz" "$archive" && tar -xzf "$tmp/source.tar.gz" -C "$tmp/archive"; then
+    src="$(find "$tmp/archive" -maxdepth 1 -type d -name 'Isola-*' | head -1)"
+    if [[ "$sha" =~ ^[0-9a-f]{40}$ ]]; then export ISOLA_COMMIT="$sha"; fi
+  fi
+  if [ -z "$src" ] || [ ! -f "$src/macOS/build_app.sh" ]; then
+    say "The source archive was unavailable; trying Git instead."
+    if ! git clone --depth 1 --single-branch --branch "$BRANCH" "https://github.com/$REPO.git" "$tmp/checkout"; then
+      say "Could not download Isola from GitHub. Your existing installation is unchanged. Try again later."
+      exit 1
+    fi
+    src="$tmp/checkout"
+    export ISOLA_COMMIT="$(git -C "$src" rev-parse HEAD)"
   fi
   if [ -n "$DEV" ]; then export ISOLA_CHANNEL="dev"; fi
-  src="$(find "$tmp" -maxdepth 1 -type d -name 'Isola-*' | head -1)"
   [ -n "$src" ] || { say "Could not unpack Isola's source."; exit 1; }
   say "Building Isola. The first build takes a few minutes."
   (cd "$src/macOS" && ./build_app.sh)
