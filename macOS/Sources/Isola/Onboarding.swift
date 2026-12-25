@@ -252,7 +252,7 @@ struct OnboardingView: View {
                 Reveal(delay: 0.1) { Headline("Try these first.", size: 52) }
             }
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
-                tip(1, "Drag a file to the top of the screen", "It drops into the File Tray. Shake it as you drag for the Basket.", keys: nil)
+                tip(1, "Drag a file to the top of the screen", "It drops into the File Tray. Shake a file or web link as you drag for the Basket.", keys: nil)
                 tip(2, "The Ring of tools", "Capture, copy text, dictate, pick a colour, snap a window.", keys: "⌃⌥Space")
                 tip(3, "Capture and mark up", "Arrows, boxes, blur and text, then copy it or keep it.", keys: "⌃⌥⇧S")
                 tip(4, "Snap a window", "Halves with the arrows, quarters with U I J K, thirds with D F G.", keys: "⌃⌥ ←")

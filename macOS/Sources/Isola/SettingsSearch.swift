@@ -122,7 +122,7 @@ enum SettingsIndex {
 
             // File Tray
             .init(title: "Open when dragging files toward it", page: .tray, section: "Dragging", keywords: "drag drop files"),
-            .init(title: "Shake a dragged file to bring up the Basket", page: .tray, section: "Dragging", keywords: "shake basket"),
+            .init(title: "Shake a dragged file or link to bring up the Basket", page: .tray, section: "Dragging", keywords: "shake basket links url web"),
             .init(title: "Add a watched folder", page: .tray, section: "Watched folders", keywords: "folder downloads watch"),
 
             // Clipboard

@@ -414,7 +414,7 @@ struct TraySettings: View {
         Form {
             Section("Dragging") {
                 Toggle("Open when dragging files toward it", isOn: $expandOnFileDrag).setting("Open when dragging files toward it")
-                Toggle("Shake a dragged file to bring up the Basket", isOn: $shakeBasket).setting("Shake a dragged file to bring up the Basket")
+                Toggle("Shake a dragged file or link to bring up the Basket", isOn: $shakeBasket).setting("Shake a dragged file or link to bring up the Basket")
                 Text("The tray takes files, and things that aren't files yet: a message out of Mail, a picture from a web page or Photos.")
                     .font(.caption).foregroundStyle(.secondary)
             }

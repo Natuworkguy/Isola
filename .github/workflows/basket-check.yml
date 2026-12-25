@@ -1,0 +1,26 @@
+name: Basket link checks
+on:
+  push:
+    branches: [main, dev, "feature/**"]
+    paths:
+      - "macOS/Sources/Isola/Basket*.swift"
+      - "macOS/Sources/Isola/NotchController.swift"
+      - "macOS/Tests/BasketLink/**"
+      - ".github/workflows/basket-check.yml"
+  pull_request:
+    paths:
+      - "macOS/Sources/Isola/Basket*.swift"
+      - "macOS/Sources/Isola/NotchController.swift"
+      - "macOS/Tests/BasketLink/**"
+      - ".github/workflows/basket-check.yml"
+jobs:
+  macos:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test link drag routing and drop providers
+        run: |
+          swiftc macOS/Sources/Isola/BasketLink.swift macOS/Tests/BasketLink/main.swift -o /tmp/isola-basket-tests
+          /tmp/isola-basket-tests
+      - name: Compile Isola with link Basket
+        run: cd macOS && swift build

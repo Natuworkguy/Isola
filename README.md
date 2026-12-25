@@ -36,7 +36,7 @@
 <table align="center">
   <tr>
     <td align="center" width="33%"><b>Tools</b><br><sub>Capture, Copy text, Dictation, the Ring and window snapping</sub></td>
-    <td align="center" width="33%"><b>File Tray and Basket</b><br><sub>Drop files in, or shake one to zip, convert or share it</sub></td>
+    <td align="center" width="33%"><b>File Tray and Basket</b><br><sub>Drop files in, or shake a file or link for actions</sub></td>
     <td align="center" width="33%"><b>Clipboard</b><br><sub>Everything you copied, as cards you can search</sub></td>
   </tr>
   <tr>
@@ -165,8 +165,8 @@ notch or the top edge.
   shrink them to send, combine PDFs and images into one PDF, or copy the text in an image. It takes Mail messages and
   pictures from web pages too. Watched folders (Downloads, say) put their new files in it by themselves.
   `open -a Isola report.pdf` adds a file from the command line. Files are never moved or copied.
-- **Basket:** shake a file while you drag it and a drop target appears right at the pointer: Tray, AirDrop, Convert
-  or Zip, without dragging all the way up to the island.
+- **Basket:** shake a file or web link while dragging to open the menu at the pointer. Files offer Tray, AirDrop,
+  Convert or Zip; links offer Tray (as a .webloc), AirDrop, Copy Link or Open Link. Drop onto an action to use it.
 - **Clipboard:** text, links, colours and images you copy, as preview cards you can search. Click one to copy it
   again, or copy the text in an image. Concealed copies from password managers are skipped.
 - **Tools,** each on a Control-Option shortcut, in the island's Tools tab and the Ring, and each can be turned off:
@@ -336,7 +336,7 @@ In `macOS/Sources/Isola`:
 | `FlashConnection.swift` | Pairing with Flash, what it plays from its event stream, and its controls |
 | `FileTray.swift`, `TrayView.swift` | File tray |
 | `FileActions.swift` | AirDrop, image conversion and zip, shared by the tray and the Basket |
-| `Basket.swift` | The drop target that appears when a dragged file is shaken |
+| `Basket.swift` | The drop target that appears when a dragged file or web link is shaken |
 | `ClipboardMonitor.swift`, `ClipboardView.swift` | Clipboard history: text, links, colours and images, with search |
 | `CalendarMonitor.swift`, `CalendarView.swift` | EventKit |
 | `SystemStats.swift`, `SystemView.swift` | System gauges |

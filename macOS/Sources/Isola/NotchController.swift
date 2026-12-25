@@ -49,7 +49,7 @@ final class NotchController {
         return search
     }()
 
-    // Drag tracking, for opening on a file drag and for the shake that brings up the Basket.
+    // Drag tracking, for opening on a file drag and for file and link shakes that bring up the Basket.
     private var buttonDown = false
     private var idleDragCount = NSPasteboard(name: .drag).changeCount
     private var dragStartCount = 0
@@ -536,6 +536,12 @@ extension NotchController {
         )
     }
 
+    private func basketDragKind() -> BasketDragKind? {
+        let pasteboard = NSPasteboard(name: .drag)
+        let fresh = buttonDown && pasteboard.changeCount != dragStartCount
+        return BasketDragKind.detect(pasteboard, hasFreshDrag: fresh)
+    }
+
     private func trackDrag(_ point: NSPoint) {
         let down = NSEvent.pressedMouseButtons & 1 != 0
         if !down {
@@ -551,10 +557,10 @@ extension NotchController {
             shakeSamples = []
             shookThisDrag = false
         }
-        guard !shookThisDrag, defaults.bool(forKey: Prefs.shakeBasket), draggingFiles() else { return }
+        guard !shookThisDrag, defaults.bool(forKey: Prefs.shakeBasket), let kind = basketDragKind() else { return }
         if detectShake(point) {
             shookThisDrag = true
-            state.basket.show(at: point)
+            state.basket.show(at: point, kind: kind)
         }
     }
 

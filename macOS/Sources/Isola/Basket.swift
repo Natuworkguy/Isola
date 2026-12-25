@@ -2,11 +2,11 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// A drop target that appears at the pointer when a file being dragged is shaken, so files can be dropped without
+/// A drop target that appears at the pointer when a file or web link being dragged is shaken, without
 /// dragging all the way up to the island.
 final class Basket: ObservableObject {
     enum Target: String, CaseIterable, Identifiable {
-        case tray, airDrop, convert, zip
+        case tray, airDrop, convert, zip, copyLink, openLink
 
         var id: String { rawValue }
 
@@ -16,6 +16,8 @@ final class Basket: ObservableObject {
             case .airDrop: return "AirDrop"
             case .convert: return "Convert"
             case .zip: return "Zip"
+            case .copyLink: return "Copy Link"
+            case .openLink: return "Open Link"
             }
         }
 
@@ -25,6 +27,8 @@ final class Basket: ObservableObject {
             case .airDrop: return "dot.radiowaves.left.and.right"
             case .convert: return "arrow.triangle.2.circlepath"
             case .zip: return "archivebox.fill"
+            case .copyLink: return "doc.on.doc"
+            case .openLink: return "arrow.up.right.square"
             }
         }
     }
@@ -34,12 +38,23 @@ final class Basket: ObservableObject {
 
     @Published private(set) var visible = false
     @Published var targeted: Target?
+    @Published private(set) var kind: BasketDragKind = .files
+
+    var targets: [Target] {
+        kind == .links ? [.tray, .airDrop, .copyLink, .openLink] : [.tray, .airDrop, .convert, .zip]
+    }
+
+    var dropTypes: [UTType] { kind == .links ? [.url] : [.fileURL] }
 
     private var panel: NotchPanel?
     private var hideWork: DispatchWorkItem?
+    private var dragEndWork: DispatchWorkItem?
 
-    func show(at point: NSPoint) {
+    func show(at point: NSPoint, kind: BasketDragKind) {
         hideWork?.cancel()
+        dragEndWork?.cancel()
+        self.kind = kind
+        targeted = nil
         let panel = self.panel ?? makePanel()
         let screen = NSScreen.screens.first { $0.frame.contains(point) } ?? NSScreen.main
         var origin = NSPoint(x: point.x - Self.size.width / 2, y: point.y - Self.size.height / 2)
@@ -56,6 +71,7 @@ final class Basket: ObservableObject {
     }
 
     func hide() {
+        dragEndWork?.cancel()
         hideWork?.cancel()
         withAnimation(.easeIn(duration: 0.18)) { visible = false }
         targeted = nil
@@ -70,16 +86,71 @@ final class Basket: ObservableObject {
     /// The drag ended: dropped on a target or not, the Basket goes away.
     func dragEnded() {
         guard visible else { return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in self?.hide() }
+        dragEndWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.hide() }
+        dragEndWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: work)
     }
 
     func drop(_ providers: [NSItemProvider], on target: Target) -> Bool {
+        guard targets.contains(target) else { return false }
+        if kind == .links {
+            let accepted = BasketLink.load(providers) { urls in
+                guard !urls.isEmpty else {
+                    AppState.shared.showBanner(IslandBanner(symbol: "link", tint: .orange,
+                        title: "No web link found", subtitle: "Drag an HTTP or HTTPS link"), for: 3)
+                    return
+                }
+                Self.performLink(target, urls)
+            }
+            hide()
+            return accepted
+        }
         let accepted = FileActions.loadFileURLs(providers) { urls in
             guard !urls.isEmpty else { return }
             Self.perform(target, urls)
         }
         hide()
         return accepted
+    }
+
+    private static func performLink(_ target: Target, _ urls: [URL]) {
+        let state = AppState.shared
+        let caption = urls.count == 1 ? urls[0].host ?? "Link" : "\(urls.count) links"
+        switch target {
+        case .tray:
+            let files = urls.compactMap { url -> URL? in
+                let name = String((url.host ?? "Link").replacingOccurrences(of: "/", with: "-")
+                    .replacingOccurrences(of: ":", with: "-").prefix(80))
+                let file = FileActions.uniqueURL(in: FileActions.droppedFolder, base: name, extension: "webloc")
+                guard let data = try? PropertyListSerialization.data(fromPropertyList: ["URL": url.absoluteString],
+                                                                      format: .xml, options: 0),
+                      (try? data.write(to: file, options: .atomic)) != nil else { return nil }
+                return file
+            }
+            state.tray.add(files)
+            state.showBanner(IslandBanner(symbol: "link", tint: files.isEmpty ? .orange : .blue,
+                title: files.isEmpty ? "Couldn't save link" : "Added to the tray",
+                subtitle: files.isEmpty ? caption : "\(files.count) link file(s)"), for: 3)
+        case .airDrop:
+            guard let service = NSSharingService(named: .sendViaAirDrop), service.canPerform(withItems: urls) else {
+                state.showBanner(IslandBanner(symbol: "link", tint: .orange, title: "AirDrop",
+                    subtitle: "Not available right now"), for: 3)
+                return
+            }
+            FileActions.airDrop(urls)
+        case .copyLink:
+            let board = NSPasteboard.general
+            board.clearContents()
+            if urls.count == 1, let url = urls.first { board.writeObjects([url as NSURL]) }
+            board.setString(urls.map(\.absoluteString).joined(separator: "\n"), forType: .string)
+            state.showBanner(IslandBanner(symbol: "link", tint: .blue,
+                title: urls.count == 1 ? "Link copied" : "Links copied", subtitle: caption), for: 2)
+        case .openLink:
+            for url in urls { NSWorkspace.shared.open(url) }
+        case .convert, .zip:
+            break
+        }
     }
 
     private static func perform(_ target: Target, _ urls: [URL]) {
@@ -112,6 +183,8 @@ final class Basket: ObservableObject {
                     title: made.count == 1 ? "Converted \(made[0].lastPathComponent)" : "Converted \(made.count) images",
                     subtitle: "Saved to Downloads and added to the tray"), for: 4)
             }
+        case .copyLink, .openLink:
+            break
         case .zip:
             FileActions.zip(urls) { archive in
                 guard let archive else { return }
@@ -151,7 +224,7 @@ struct BasketView: View {
 
     var body: some View {
         LazyVGrid(columns: [GridItem(.fixed(84), spacing: 10), GridItem(.fixed(84), spacing: 10)], spacing: 10) {
-            ForEach(Basket.Target.allCases) { target in
+            ForEach(basket.targets) { target in
                 tile(target)
             }
         }
@@ -195,7 +268,7 @@ struct BasketView: View {
         )
         .scaleEffect(lit ? 1.06 : 1)
         .animation(.spring(response: 0.3, dampingFraction: 0.7), value: lit)
-        .onDrop(of: [.fileURL], isTargeted: Binding(
+        .onDrop(of: basket.dropTypes, isTargeted: Binding(
             get: { basket.targeted == target },
             set: { inside in
                 if inside {
