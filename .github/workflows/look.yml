@@ -13,7 +13,7 @@ jobs:
       fail-fast: false
       matrix:
         side: [after]
-        os: [macos-26, macos-15]
+        os: [macos-26]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -23,6 +23,9 @@ jobs:
           grep -q "${{ matrix.side }}" macOS/Look/sides || { echo SKIP=1 >> "$GITHUB_ENV"; exit 0; }
           if [ "${{ matrix.side }}" = before ]; then rm -rf macOS/Sources; git checkout 97c09d4 -- macOS/Sources; fi
           cp macOS/Look/Demo.swift macOS/Sources/Isola/
+          # GitHub's Macs have Reduce Motion on, which the island respects: leave it aside, to see it move.
+          sed -i '' 's/static var reduced: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }/static var reduced: Bool { false }/' macOS/Sources/Isola/Motion.swift
+          grep -n "var reduced" macOS/Sources/Isola/Motion.swift
           python3 - <<'P'
           p='macOS/Sources/Isola/AppDelegate.swift'; s=open(p).read()
           s=s.replace("        replaceOtherCopies()\n        Prefs.registerDefaults()\n","        Prefs.registerDefaults()\n        Demo.prepare()\n",1)
