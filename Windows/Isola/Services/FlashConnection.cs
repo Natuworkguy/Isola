@@ -24,7 +24,8 @@ namespace Isola.Services;
 /// any other player. Play and pause, seek, previous and next go back to Flash.
 ///
 /// The protocol is Flash's own (docs/NOW_PLAYING.md in Flash): music-now once, now-playing events after, and
-/// music-player to drive it, each request with the key in X-Flash-Device.
+/// music-player to drive it, each request with the key in X-Flash-Device. It also carries songs other apps on the
+/// computer play (out "app"): Windows reports those itself, under their own names, so they are left out here.
 /// </summary>
 public sealed class FlashConnection
 {
@@ -329,11 +330,12 @@ public sealed class FlashConnection
         Hub.Media?.SetLinked(PlayerId, null);
     }
 
-    /// <summary>What Flash plays, in the island: nothing when nothing plays.</summary>
+    /// <summary>What Flash plays, in the island: nothing when nothing plays, or when another app plays it itself, which
+    /// shows as that app's already.</summary>
     void Show()
     {
         var title = Text("title");
-        if (Status != State.Connected || title.Length == 0)
+        if (Status != State.Connected || title.Length == 0 || Text("out") == "app")
         {
             Hub.Media?.SetLinked(PlayerId, null);
             return;
@@ -353,7 +355,9 @@ public sealed class FlashConnection
         player.CanPrevious = Flag("has_previous");
         // On this PC it is just Flash; anywhere else, where too ("Flash · Flash Bot").
         var place = Text("out") == "computer" ? "" : Text("where");
-        player.AppName = place.Length == 0 ? "Flash" : $"Flash · {place}";
+        // Another app's song, which Flash only sends on to a device, goes by that app's name ("Music · Kitchen").
+        var name = Has("own") && !Flag("own") && Text("player") is { Length: > 0 } another ? another : "Flash";
+        player.AppName = place.Length == 0 ? name : $"{name} · {place}";
         var image = Artwork();
         if (!ReferenceEquals(player.Artwork, image))
         {
@@ -474,6 +478,8 @@ public sealed class FlashConnection
         now.ValueKind == JsonValueKind.Object && now.TryGetProperty(name, out var value)
         && value.ValueKind == JsonValueKind.Number && value.TryGetDouble(out var number) && double.IsFinite(number)
             ? number : 0;
+
+    bool Has(string name) => now.ValueKind == JsonValueKind.Object && now.TryGetProperty(name, out _);
 
     bool Flag(string name) =>
         now.ValueKind == JsonValueKind.Object && now.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.True;

@@ -551,7 +551,7 @@ sealed class SettingsWindow : Window
         body.Unloaded += (_, _) => flash.Changed -= changed;
         Section("Flash",
             Row("Show what Flash plays", Switch(s.FlashMedia, v => { s.FlashMedia = v; flash.Refresh(); })),
-            Caption("Music Flash plays itself shows in the island like any other player, with its controls: on this PC, on Flash Bot or on speakers."),
+            Caption("Music Flash plays itself shows in the island like any other player, with its controls: on this PC, on Flash Bot or on speakers. Songs from other apps show as those apps."),
             body);
     }
 

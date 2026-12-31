@@ -129,8 +129,9 @@ Motion, Increase Contrast, Reduce Transparency and VoiceOver.
   list. Helper processes (a browser's GPU process, say) are never taken for a player. Pop it out into a floating player that stays on the desktop, on every
   Space; it grows a row for each other app playing. Turn on lyrics and the line being sung shows under the artist.
 - **Flash:** music Flash plays itself shows like any other player, with a seek bar, play and pause, and previous and
-  next: on this Mac, on Flash Bot or on speakers, with where it plays beside Flash's name. Flash pairs Isola by
-  itself, through an `isola://pair` link, once the Isola extension is in Flash: nothing to type.
+  next: on this Mac, on Flash Bot or on speakers, with where it plays beside Flash's name. A song
+  another app plays shows as that app's, never as Flash's. Flash pairs Isola by itself, through an `isola://pair`
+  link, once the Isola extension is in Flash: nothing to type.
 - **TV and Cast:** the TV widget finds the Chromecasts, Google TVs, Android TVs, Nest speakers, Apple TVs and AirPlay
   TVs on your network. For a Cast TV it shows what is on (the app, and the title, artwork and progress when the app
   says), with play and pause, back 10 and ahead 30 seconds, a seek bar, the TV's volume and mute, and Stop. Drop a

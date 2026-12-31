@@ -8,7 +8,8 @@ import SwiftUI
 /// like any other player. Play and pause, seek, previous and next go back to Flash.
 ///
 /// The protocol is Flash's own (docs/NOW_PLAYING.md in Flash): `music-now` once, `now-playing` events after, and
-/// `music-player` to drive it, each request with the key in `X-Flash-Device`.
+/// `music-player` to drive it, each request with the key in `X-Flash-Device`. It also carries songs other apps on this
+/// Mac play (`out` "app"): the Mac reports those itself, under their own names, so they are left out here.
 final class FlashConnection: NSObject, ObservableObject, URLSessionDataDelegate {
     static let shared = FlashConnection()
     /// Flash on this Mac, where it listens unless told another port.
@@ -290,11 +291,12 @@ final class FlashConnection: NSObject, ObservableObject, URLSessionDataDelegate 
         AppState.shared.nowPlaying.setLinked(nil, id: Self.player)
     }
 
-    /// What Flash plays, in the island: nothing when nothing plays.
+    /// What Flash plays, in the island: nothing when nothing plays, or when another app on this Mac plays it itself,
+    /// which shows as that app's already.
     private func show() {
         let monitor = AppState.shared.nowPlaying
         let title = text("title")
-        guard status == .connected, !title.isEmpty else {
+        guard status == .connected, !title.isEmpty, text("out") != "app" else {
             monitor.setLinked(nil, id: Self.player)
             return
         }
@@ -307,11 +309,21 @@ final class FlashConnection: NSObject, ObservableObject, URLSessionDataDelegate 
             timestamp: at > 0 ? Date(timeIntervalSince1970: at) : Date(), rate: 1, artworkData: artwork())
         // On this Mac it is just Flash; anywhere else, where too ("Flash · Flash Bot").
         let place = text("out") == "computer" ? "" : text("where")
+        // Another app's song, which Flash only sends on to a device, goes by that app's name ("Music · Kitchen").
+        let another = now["own"] != nil && !flag("own") && !text("player").isEmpty
+        let name = another ? text("player") : "Flash"
         let player = LinkedPlayer(
-            info: info, name: "Flash", place: place, icon: icon,
+            info: info, name: name, place: place, icon: another ? appIcon(text("player_id")) : icon,
             canSeek: flag("can_seek") && duration > 0, hasNext: flag("has_next"), hasPrevious: flag("has_previous"),
             perform: { [weak self] in self?.control($0) })
         monitor.setLinked(player, id: Self.player)
+    }
+
+    /// The icon of the app with this bundle ID, when it is on this Mac.
+    private func appIcon(_ bundleID: String) -> NSImage? {
+        guard !bundleID.isEmpty else { return nil }
+        return NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID)
+            .map { NSWorkspace.shared.icon(forFile: $0.path) }
     }
 
     /// The cover, once it has been fetched: an https address only.
@@ -444,7 +456,7 @@ struct FlashSettings: View {
         Section("Flash") {
             Toggle("Show what Flash plays", isOn: $flashMedia).setting("Show what Flash plays")
                 .onChange(of: flashMedia) { _, _ in flash.refresh() }
-            Text("Music Flash plays itself shows in the island like any other player, with its controls: on this Mac, on Flash Bot or on speakers.")
+            Text("Music Flash plays itself shows in the island like any other player, with its controls: on this Mac, on Flash Bot or on speakers. Songs from other apps show as those apps.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
             if flash.isPaired {
