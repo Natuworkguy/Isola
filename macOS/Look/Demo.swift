@@ -96,9 +96,6 @@ enum Demo {
         step("02-music", 2.2) { song(true) }
         step("03-music-and-timer", 2.2) { Countdown.timer.start(300) }
         step("04-open-home", 2.2) { open(.home) }
-        step("04b-widgets", 1.8) { UserDefaults.standard.set("analog,world,date,month,progress", forKey: "home.widgets") }
-        step("04c-widgets", 1.8) { UserDefaults.standard.set("timer,focus,stopwatch,uptime,disk", forKey: "home.widgets") }
-        step("04d-widgets", 1.8) { UserDefaults.standard.set("awake,moon,dice,counter,shortcuts", forKey: "home.widgets") }
         step("05-media", 2.6) { withAnimation { state.tab = .media } }
         step("06-system", 1.8) { withAnimation { state.tab = .system } }
         step("07-tools", 1.8) { withAnimation { state.tab = .tools } }
@@ -137,6 +134,8 @@ enum Demo {
         step("19-volume-up", 1.6) {}
         step("20-privacy", 2.4) { state.setPrivacy(.microphone, true) }
         step("21-timer-gone", 1.8) { state.setPrivacy(.microphone, false); Countdown.timer.cancel() }
+        step("21b-open-player", 2.2) { open(.media) }
+        step("21c-close-player", 1.8) { close() }
         step("22-paused", 1.2) { song(false) }
         step("23-gone", 8) { state.nowPlaying.setLinked(nil, id: "link:demo") }
         DispatchQueue.main.asyncAfter(deadline: .now() + at + 0.5) { log("done"); NSApp.terminate(nil) }

@@ -267,21 +267,38 @@ final class ArtFlight: ObservableObject {
 
     func fly(opening: Bool, state: AppState) {
         let monitor = state.nowPlaying
-        guard !Motion.reduced, let art = monitor.artwork, state.earShowsMedia else { return land() }
+        guard !Motion.reduced, monitor.artwork != nil, state.earShowsMedia else { return land() }
         trip += 1
         let mine = trip
         let size = AppState.earArt
         ear = CGRect(x: -state.collapsedSize.width / 2 + (AppState.earWidth - size) / 2,
                      y: (state.collapsedSize.height - size) / 2, width: size, height: size)
+        if opening {
+            depart(mine, state, tries: 8)
+        } else if let place = state.artPlace {
+            state.artPlace = nil
+            go(mine, state, to: place, opening: false)
+        } else {
+            land()
+        }
+    }
+
+    /// Opening, the player says where its cover is once it is laid out, which can take a frame or two.
+    private func depart(_ mine: Int, _ state: AppState, tries: Int) {
+        guard mine == trip, state.isExpanded else { return }
+        if let place = state.artPlace { return go(mine, state, to: place, opening: true) }
+        guard tries > 0 else { return land() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.012) { self.depart(mine, state, tries: tries - 1) }
+    }
+
+    private func go(_ mine: Int, _ state: AppState, to place: CGRect, opening: Bool) {
+        player = place.offsetBy(dx: -state.expandedSize.width / 2, dy: 0)
         if picture == nil { progress = opening ? 0 : 1 }
-        // The player says where its cover is once it is laid out, which is after this change.
-        if opening { state.artPlace = nil } else if state.artPlace == nil { return land() }
-        picture = art
+        picture = state.nowPlaying.artwork
         state.artFlying = true
+        // Shown where it sets off from first, and on its way from the next frame.
         DispatchQueue.main.async {
             guard mine == self.trip else { return }
-            guard let place = state.artPlace else { return self.land(state) }
-            self.player = place.offsetBy(dx: -state.expandedSize.width / 2, dy: 0)
             withAnimation(opening ? Motion.open : Motion.close, completionCriteria: .removed) {
                 self.progress = opening ? 1 : 0
             } completion: {
