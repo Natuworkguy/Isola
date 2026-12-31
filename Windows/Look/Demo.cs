@@ -65,6 +65,8 @@ static class Demo
         await Step("02-music", () => Song(true));
         await Step("03-music-and-timer", () => Views.Countdown_Start(TimeSpan.FromMinutes(5)));
         await Step("04-open-home", () => island.OpenTab(IslandTab.Home), 2.2);
+        foreach (var (name, ids) in new[] { ("04b", "analog,world,date,month,progress"), ("04c", "timer,focus,stopwatch,uptime,disk"), ("04d", "awake,moon,dice,counter,shortcuts"), ("04e", "network,clipboard,tray,colors,mixer") })
+            await Step(name + "-widgets", () => { Settings.Current.HomeWidgets = ids.Split(',').ToList(); Settings.Save(); });
         await Step("05-media", () => { island.OpenTab(IslandTab.Media); });
         await Step("06-system", () => island.OpenTab(IslandTab.System));
         await Step("07-tools", () => island.OpenTab(IslandTab.Tools));
@@ -75,10 +77,10 @@ static class Demo
         await Step("12-steps", () => Activities.Set(Build(StepState.Done, StepState.Active, StepState.Pending), true));
         await Step("13-steps-done", () => Activities.Set(Build(StepState.Done, StepState.Done, StepState.Active), true));
         await Step("14-after-steps", () => { Activities.DismissPeek(); Activities.End("demo.steps"); });
-        await Step("15-charging", () => island.ShowBanner(new Banner(Ui.Charging, Ui.Green, "Charging", "82%"), 1.7), 2.4);
-        await Step("16-drive", () => island.ShowBanner(new Banner(Ui.Drive, Ui.Orange, "Backup", "E: · 412 GB free", new BannerAction("Eject", "", () => { })), 1.9), 2.6);
+        await Step("15-charging", () => island.ShowBanner(new Banner(Ui.Charging, Ui.Green, "Charging", "82%"), 2.6), 2.4);
+        await Step("16-drive", () => island.ShowBanner(new Banner(Ui.Drive, Ui.Orange, "Backup", "E: · 412 GB free", new BannerAction("Eject", "", () => { })), 2.8), 2.6);
         await Step("17-ringing", () => island.ShowBanner(new Banner("\uE823", Ui.Orange, "Timer done", "5 minutes are up", new BannerAction("Stop", "\uE71A", () => { }))
-            { SecondAction = new BannerAction("Repeat", Ui.Sync, () => { }), Ringing = true }, 1.9), 2.6);
+            { SecondAction = new BannerAction("Repeat", Ui.Sync, () => { }), Ringing = true }, 2.8), 2.6);
         await Step("18-volume", () => island.ShowHud(HudKind.Volume, 0.5, false), 1.2);
         for (var i = 1; i <= 6; i++) { island.ShowHud(HudKind.Volume, 0.5 + i * 0.0625, false); await Task.Delay(120); }
         await Step("19-volume-up", () => { });

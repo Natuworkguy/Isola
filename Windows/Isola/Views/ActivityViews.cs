@@ -383,7 +383,11 @@ sealed class BubbleView : Border
         Height = MinWidth = size;
         CornerRadius = new CornerRadius(size / 2);
         object? next = media is not null ? (media.Id, media.Artwork) : activity;
-        if (Equals(next, item)) return;
+        if (Equals(next, item))
+        {
+            Tick();
+            return;
+        }
         item = next;
         System.Windows.Automation.AutomationProperties.SetName(this, media is not null ? $"Now playing: {media.Title}" : activity?.Title ?? "");
         if (media is not null)

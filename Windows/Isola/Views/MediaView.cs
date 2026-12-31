@@ -313,14 +313,14 @@ sealed class MediaView : ITabView
     /// Back, play or pause, and on. Each has a disc that shows under the pointer, and the first one's symbol, not its disc,
     /// lines up with what is above.
     /// </summary>
-    static StackPanel Controls(NowPlayer p, double size)
+    internal static StackPanel Controls(NowPlayer p, double size)
     {
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(-size * 0.25, 4, 0, 0) };
-        row.Children.Add(Available(Control(Ui.Previous, "Previous", size * 0.7, size * 1.4, p.Previous), p.CanPrevious));
-        var play = Control(p.IsPlaying ? Ui.Pause : Ui.Play, p.IsPlaying ? "Pause" : "Play", size, size * 1.4, p.TogglePlayPause);
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(-size * 0.3, 4, 0, 0) };
+        row.Children.Add(Available(Control(Ui.Previous, "Previous", size * 0.95, size * 1.4, p.Previous), p.CanPrevious));
+        var play = Control(p.IsPlaying ? Ui.Pause : Ui.Play, p.IsPlaying ? "Pause" : "Play", size * 1.2, size * 1.4, p.TogglePlayPause);
         play.Margin = new Thickness(size * 0.3, 0, size * 0.3, 0);
         row.Children.Add(play);
-        row.Children.Add(Available(Control(Ui.Next, "Next", size * 0.7, size * 1.4, p.Next), p.CanNext));
+        row.Children.Add(Available(Control(Ui.Next, "Next", size * 0.95, size * 1.4, p.Next), p.CanNext));
         return row;
     }
 
@@ -340,7 +340,7 @@ sealed class MediaView : ITabView
         var b = new Border
         {
             Width = reach, Height = reach, CornerRadius = new CornerRadius(reach / 2), Background = Brushes.Transparent,
-            Cursor = Cursors.Hand, Child = Ui.Glyph(glyph, size), ToolTip = label,
+            Cursor = Cursors.Hand, Child = Ui.Transport(glyph, size), ToolTip = label,
         };
         System.Windows.Automation.AutomationProperties.SetName(b, label);
         Ui.Hover(b, Brushes.Transparent, Ui.Fill);

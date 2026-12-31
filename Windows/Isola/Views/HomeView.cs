@@ -20,7 +20,7 @@ namespace Isola.Views;
 /// <summary>A widget the Home tab can show: its name, icon and gallery colours.</summary>
 sealed record HomeWidgetInfo(string Id, string Title, string Glyph, Color Top, Color Bottom, bool Wide = false, bool Separator = false)
 {
-    public double Width => Separator ? 28 : Wide ? 250 : 120;
+    public double Width => Separator ? 28 : Wide ? 234 : 112;
 }
 
 /// <summary>Every widget there is. The pencil on the Home tab chooses which show, and in what order.</summary>
@@ -1160,6 +1160,9 @@ sealed class HomeView : ITabView
             var key = player is null ? "" : $"{player.Id}|{player.Title}|{player.Artist}|{player.IsPlaying}|{player.Artwork?.GetHashCode()}";
             if (key == shownKey) return;
             shownKey = key;
+            // The bar and the times are kept from one song to the next, so they have to leave the last one's layout first.
+            foreach (var kept in new FrameworkElement[] { progress, elapsed, remaining })
+                if (kept.Parent is Panel parent) parent.Children.Remove(kept);
             root.Children.Clear();
 
             if (player is null)
@@ -1196,10 +1199,7 @@ sealed class HomeView : ITabView
             stack.Children.Add(times);
             progress.Visibility = times.Visibility = p.Duration > 0 ? Visibility.Visible : Visibility.Collapsed;
 
-            var play = Ui.Round(p.IsPlaying ? Ui.Pause : Ui.Play, 34, p.TogglePlayPause, 13);
-            var controls = Buttons(MediaView.Available(Ui.Round(Ui.Previous, 28, p.Previous), p.CanPrevious), play,
-                MediaView.Available(Ui.Round(Ui.Next, 28, p.Next), p.CanNext));
-            controls.Margin = new Thickness(0, 6, 0, 0);
+            var controls = MediaView.Controls(p, 20);
             stack.Children.Add(controls);
             root.Children.Add(stack);
             Tick();

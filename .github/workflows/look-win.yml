@@ -38,21 +38,26 @@ jobs:
         shell: pwsh
         run: |
           mkdir C:\pics; mkdir -Force "$env:APPDATA\Isola"
-          '{ "Onboarded": true, "CheckUpdates": false }' | Set-Content "$env:APPDATA\Isola\settings.json"
           Add-Type 'using System.Runtime.InteropServices; public class W { [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int SystemParametersInfo(int a, int b, string c, int d); [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y); }'
           [W]::SystemParametersInfo(20, 0, "$pwd\macOS\Look\light.jpg", 3); [W]::SetCursorPos(5, 700)
           (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 2
           Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
           $env:ISOLA_DEMO = "C:\pics"; $env:ISOLA_ASSETS = "$pwd\macOS\Look"
           $w = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds.Width; $x = [int]($w/2 - 380)
-          $p = Start-Process out\Isola.exe -PassThru
-          & C:\ProgramData\chocolatey\bin\ffmpeg.exe -v error -y -f gdigrab -draw_mouse 0 -framerate 30 -offset_x $x -offset_y 0 -video_size 760x350 -t 58 -i desktop -c:v libx264 -crf 22 -preset veryfast -pix_fmt yuv420p C:\pics\film.mp4
-          $p.WaitForExit(20000); Stop-Process -Id $p.Id -ErrorAction SilentlyContinue; dir C:\pics; Get-Content C:\pics\demo.log; exit 0
+          foreach ($look in "floating","attached") {
+            $env:ISOLA_DEMO = "C:\pics\$look"; mkdir $env:ISOLA_DEMO | Out-Null
+            $style = @{ floating = 0; attached = 1 }[$look]
+            "{ `"Onboarded`": true, `"CheckUpdates`": false, `"Style`": $style }" | Set-Content "$env:APPDATA\Isola\settings.json"
+            $p = Start-Process out\Isola.exe -PassThru
+            & C:\ProgramData\chocolatey\bin\ffmpeg.exe -v error -y -f gdigrab -draw_mouse 0 -framerate 60 -offset_x $x -offset_y 0 -video_size 760x350 -t 66 -i desktop -c:v libx264 -crf 22 -preset veryfast -pix_fmt yuv420p "$env:ISOLA_DEMO\film.mp4"
+            $p.WaitForExit(20000); Stop-Process -Id $p.Id -ErrorAction SilentlyContinue; Get-Content "$env:ISOLA_DEMO\demo.log"
+          }
+          exit 0
       - name: Hand over
         if: always() && env.SKIP != '1'
         shell: bash
         run: |
           B=win-look-${{ matrix.side }}
           git config --global user.name "Nathan C."; git config --global user.email "149914029+Natuworkguy@users.noreply.github.com"
-          mkdir /tmp/h && cd /tmp/h && git init -q && cp /c/pics/* . ; git add -A && git commit -qm "Pictures of the island"
+          mkdir /tmp/h && cd /tmp/h && git init -q && cp -r /c/pics/* . ; git add -A && git commit -qm "Pictures of the island"
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" HEAD:refs/heads/$B

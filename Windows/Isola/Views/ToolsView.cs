@@ -50,9 +50,9 @@ sealed class ToolsView : ITabView
         mark.VerticalAlignment = VerticalAlignment.Center;
         var disc = new Border { Width = 32, Height = 32, CornerRadius = new CornerRadius(16), Background = Ui.Fill, Child = mark };
 
-        var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) };
+        var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) };
         words.Children.Add(Ui.Label(title, 12, FontWeights.SemiBold));
-        var caption = Ui.Label(keys is { } k ? Tools.Label(k) : "Click", 11, FontWeights.Normal, Ui.Second);
+        var caption = Ui.Label(keys is { } k ? Tools.Label(k) : "Click", 10, FontWeights.Normal, Ui.Second);
         words.Children.Add(caption);
 
         var row = new DockPanel { LastChildFill = true };
@@ -62,7 +62,7 @@ sealed class ToolsView : ITabView
 
         var tile = new Border
         {
-            Height = 56, CornerRadius = new CornerRadius(16), Background = Ui.Fill, Padding = new Thickness(10, 0, 10, 0),
+            Height = 56, CornerRadius = new CornerRadius(16), Background = Ui.Fill, Padding = new Thickness(8, 0, 6, 0),
             Margin = new Thickness(5), Child = row, Cursor = Cursors.Hand,
         };
         Ui.Hover(tile, Ui.Fill, Ui.FillHover);

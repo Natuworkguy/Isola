@@ -73,6 +73,25 @@ static class Ui
         TextAlignment = TextAlignment.Center,
     };
 
+    /// <summary>A player's symbols, filled: Play, Pause, Previous or Next. The icon font only has them as outlines.</summary>
+    public static FrameworkElement Transport(string which, double size)
+    {
+        var shape = which switch
+        {
+            Play => "M 6,4 L 20,12 L 6,20 Z",
+            Pause => "M 6,4.5 L 9,4.5 L 9,19.5 L 6,19.5 Z M 15,4.5 L 18,4.5 L 18,19.5 L 15,19.5 Z",
+            Next => "M 2.5,5.5 L 11.5,12 L 2.5,18.5 Z M 12.5,5.5 L 21.5,12 L 12.5,18.5 Z",
+            _ => "M 21.5,5.5 L 12.5,12 L 21.5,18.5 Z M 11.5,5.5 L 2.5,12 L 11.5,18.5 Z",
+        };
+        var path = new Path
+        {
+            Data = Geometry.Parse(shape), Fill = Brushes.White, Stroke = Brushes.White, StrokeThickness = 1.8, StrokeLineJoin = PenLineJoin.Round,
+        };
+        // Drawn on a 24 by 24 grid, so each symbol keeps its place in it.
+        var grid = new Canvas { Width = 24, Height = 24, Children = { path } };
+        return new Viewbox { Child = grid, Width = size, Height = size, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+    }
+
     /// <summary>A capsule button: icon and title, translucent white, brighter under the pointer.</summary>
     public static Border Pill(string glyph, string title, Action click)
     {
