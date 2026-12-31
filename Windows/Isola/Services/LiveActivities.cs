@@ -218,7 +218,7 @@ public sealed class LiveActivities : IMMNotificationClient
             if (percent >= 100 && !sawFull && Settings.Current.LiveCharging)
             {
                 sawFull = true;
-                showBanner(new Banner(Ui.Battery, Ui.Green, "Fully charged", "You can unplug"), 4);
+                showBanner(new Banner(Ui.Battery, Ui.Green, "Fully charged", "100%"), 4);
             }
         }
         else
@@ -277,8 +277,7 @@ public sealed class LiveActivities : IMMNotificationClient
         var name = ejecting ?? root.TrimEnd('\\');
         var safe = ejecting is not null;
         ejecting = null;
-        showBanner(new Banner("", Ui.Gray, safe ? $"{name} ejected" : $"{name} removed",
-            safe ? "Safe to remove" : "Eject drives first next time"), 3);
+        showBanner(new Banner("", Ui.Gray, name, safe ? "Ejected" : "Removed"), 3);
     }
 
     void Eject(string root, string name)
@@ -328,8 +327,8 @@ public sealed class LiveActivities : IMMNotificationClient
         if (lastVpn is { } was && was != now && Settings.Current.LiveVpn)
         {
             showBanner(now
-                ? new Banner(Ui.Vpn, Ui.Green, "VPN connected", "Your traffic goes through the VPN")
-                : new Banner(Ui.Unlock, Ui.Gray, "VPN disconnected", "Back on your normal connection"), 3);
+                ? new Banner(Ui.Vpn, Ui.Green, "VPN connected", "")
+                : new Banner(Ui.Unlock, Ui.Gray, "VPN disconnected", ""), 3);
         }
         lastVpn = now;
     }

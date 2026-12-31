@@ -108,7 +108,7 @@ enum HomeWidget: String, CaseIterable, Identifiable {
 
     /// Wide widgets take the room of two.
     var wide: Bool { self == .media || self == .calendar || self == .tv }
-    var width: CGFloat { wide ? 222 : 108 }
+    var width: CGFloat { wide ? 234 : 112 }
 
     static let defaults: [HomeWidget] = [.clock, .media, .battery, .system]
 
@@ -195,7 +195,7 @@ struct HomeView: View {
 
     private static let space = "home"
     private static let galleryHeight: CGFloat = 58
-    private static let spring = Animation.spring(response: 0.35, dampingFraction: 0.8)
+    private static var spring: Animation { Motion.settle }
 
     var body: some View {
         let widgets = HomeItem.load(raw)
@@ -255,7 +255,7 @@ struct HomeView: View {
                     .overlay(
                         Text("Drag widgets here")
                             .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(.white.opacity(0.6))
+                            .foregroundStyle(Color.islandSecondary)
                     )
                     .padding(inset)
             } else {
@@ -264,7 +264,7 @@ struct HomeView: View {
                     Text("No widgets").font(.system(size: 14, weight: .semibold))
                     Text("Click the pencil to add some.")
                         .font(.system(size: 11))
-                        .foregroundStyle(.white.opacity(0.5))
+                        .foregroundStyle(Color.islandSecondary)
                 }
                 .foregroundStyle(.white.opacity(0.8))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -275,7 +275,7 @@ struct HomeView: View {
                     ForEach(widgets) { widget in
                         slot(widget, editing: editing, full: full, scale: scale, rowHeight: rowHeight)
                             // A removed widget fades where it stood while the others close in on its space.
-                            .transition(.scale(scale: 0.88).combined(with: .opacity))
+                            .transition(.focus(scale: 0.88, anchor: .center))
                     }
                 }
                 .animation(Self.spring, value: widgets)
@@ -287,7 +287,7 @@ struct HomeView: View {
 
     private func slot(_ widget: HomeItem, editing: Bool, full: CGFloat, scale: CGFloat, rowHeight: CGFloat) -> some View {
         let lifted = drag?.widget == widget
-        let shape = RoundedRectangle(cornerRadius: 18 * scale, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: AppState.innerRadius * scale, style: .continuous)
         return ZStack {
             if lifted {
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
@@ -314,13 +314,13 @@ struct HomeView: View {
                     withAnimation(Self.spring) { remove(widget) }
                 } label: {
                     Image(systemName: "minus")
-                        .font(.system(size: 9, weight: .heavy))
+                        .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(.black)
                         .frame(width: 18, height: 18)
                         .background(Circle().fill(Color.white))
                         .shadow(color: .black.opacity(0.4), radius: 2)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.press)
                 .offset(x: -6, y: -6)
                 .transition(.scale.combined(with: .opacity))
             }
@@ -366,28 +366,26 @@ struct HomeView: View {
                 state.editingHome = false
             } label: {
                 Image(systemName: "xmark")
-                    .font(.system(size: 11, weight: .bold))
+                    .font(.system(size: 11, weight: .semibold))
                     .frame(width: 30, height: 30)
                     .background(Circle().fill(Color.white.opacity(0.14)))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.press)
             .help("Cancel")
             Button {
                 state.editingHome = false
             } label: {
                 Image(systemName: "checkmark")
-                    .font(.system(size: 12, weight: .bold))
+                    .font(.system(size: 12, weight: .semibold))
                     .frame(width: 30, height: 30)
                     .background(Circle().fill(Color.blue))
-                    .shadow(color: .blue.opacity(0.5), radius: 6)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.press)
             .help("Done")
         }
         .padding(.trailing, 10)
         .frame(maxHeight: .infinity)
-        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.white.opacity(0.06)))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color.white.opacity(0.08), lineWidth: 0.5))
+        .background(RoundedRectangle(cornerRadius: AppState.innerRadius, style: .continuous).fill(Color.islandFill))
     }
 
     // MARK: Arranging
@@ -511,7 +509,7 @@ private struct GalleryTile: View {
                 }
                 .scaleEffect(hovering ? 1.08 : 1)
             Text(item.title)
-                .font(.system(size: 8.5, weight: .medium))
+                .font(.system(size: 9.5, weight: .medium))
                 .foregroundStyle(.white.opacity(added ? 0.5 : 0.85))
                 .lineLimit(1)
                 .frame(width: 54)

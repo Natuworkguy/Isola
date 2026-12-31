@@ -284,82 +284,168 @@ enum ActivityLink {
     }
 }
 
-/// What the island grows to show for a moment when a notification arrives. A ringing banner (a timer or alarm going
-/// off) shakes its bell and glows until it is answered.
+/// What the island shows for a moment when something happens. A few words stay as low as the closed island, one either
+/// side of the notch; anything longer, or with buttons, grows it down. A ringing one (a timer or alarm going off)
+/// shakes its bell until it is answered.
 struct BannerView: View {
     let banner: IslandBanner
     let topInset: CGFloat
+    var notchGap: CGFloat = 0
+
+    private static let statusMargin: CGFloat = 12
+    private static let statusIcon: CGFloat = 20
+    private static let statusGap: CGFloat = 7
+
+    /// The room either side of the notch for a banner of a few words. With only a title and a notch in the way, the
+    /// icon keeps the left and the words go right, so the two sides balance.
+    static func statusSides(_ words: (left: CGFloat, right: CGFloat), notch: Bool) -> (left: CGFloat, right: CGFloat) {
+        let icon = statusMargin + statusIcon
+        if notch && words.right == 0 { return (icon + statusGap, words.left + statusGap + statusMargin) }
+        let right = words.right == 0 ? statusMargin : words.right + (notch ? statusGap : 24) + statusMargin
+        return (icon + statusGap + words.left + (notch ? statusGap : 0), right)
+    }
 
     var body: some View {
-        VStack(spacing: 0) {
-            Spacer().frame(height: topInset)
-            HStack(spacing: 12) {
-                icon
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(banner.title)
-                        .font(.system(size: 13, weight: .semibold))
-                        .lineLimit(1)
-                    if !banner.subtitle.isEmpty {
-                        Text(banner.subtitle)
-                            .font(.system(size: 11))
-                            .foregroundStyle(.white.opacity(0.62))
-                            .lineLimit(1)
-                    }
-                }
-                if banner.action != nil || banner.secondAction != nil {
-                    HStack(spacing: 6) {
-                        if let second = banner.secondAction {
-                            button(second, primary: false)
-                        }
-                        if let action = banner.action {
-                            button(action, primary: true)
-                        }
-                    }
-                    .padding(.leading, 6)
-                }
-            }
-            .padding(.horizontal, 18)
-            // Centred both ways in the space below the notch, or in the whole banner without one.
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        Group {
+            if banner.status != nil { status } else { card }
         }
         .foregroundStyle(.white)
+        .accessibilityElement(children: .contain)
+    }
+
+    private var status: some View {
+        let split = notchGap > 0 && banner.subtitle.isEmpty
+        return HStack(spacing: Self.statusGap) {
+            Image(systemName: banner.symbol)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(banner.tint)
+                .frame(width: Self.statusIcon)
+                .modifier(Arriving())
+            if split { Spacer(minLength: 0) }
+            Text(banner.title)
+                .font(.system(size: 13, weight: .semibold))
+            if !split { Spacer(minLength: 0) }
+            if !banner.subtitle.isEmpty {
+                // A figure is the news, so it gets the colour; words only add to it.
+                Text(banner.subtitle)
+                    .font(.system(size: 13, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(banner.subtitle.first?.isNumber == true ? banner.tint : Color.islandSecondary)
+            }
+        }
+        .lineLimit(1)
+        .padding(.horizontal, Self.statusMargin)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var card: some View {
+        HStack(spacing: 12) {
+            icon
+            VStack(alignment: .leading, spacing: 1) {
+                Text(banner.title)
+                    .font(.system(size: 14, weight: .semibold))
+                if !banner.subtitle.isEmpty {
+                    Text(banner.subtitle)
+                        .font(.system(size: 12))
+                        .foregroundStyle(Color.islandSecondary)
+                }
+            }
+            .lineLimit(1)
+            Spacer(minLength: 0)
+            HStack(spacing: 8) {
+                if let second = banner.secondAction { button(second, primary: false) }
+                if let action = banner.action { button(action, primary: true) }
+            }
+        }
+        .padding(.horizontal, AppState.cardMargin)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(.top, topInset)
     }
 
     @ViewBuilder private var icon: some View {
-        let circle = Image(systemName: banner.symbol)
-            .font(.system(size: 15, weight: .semibold))
-            .foregroundStyle(.white)
-            .frame(width: 32, height: 32)
-            .background(Circle().fill(banner.tint.gradient))
         if banner.controller {
             ControllerGlyph(tint: banner.tint, steam: banner.steamController)
-        } else if banner.ringing {
-            TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { context in
-                let t = context.date.timeIntervalSinceReferenceDate
-                // Two quick shakes, then a pause, like a bell.
-                let phase = t.truncatingRemainder(dividingBy: 1.2)
-                let angle = phase < 0.5 ? sin(phase * .pi * 8) * 18 * (1 - phase * 2) : 0
-                circle
-                    .rotationEffect(.degrees(angle))
-                    .shadow(color: banner.tint.opacity(0.55 + 0.35 * sin(t * 4)), radius: 10)
-            }
         } else {
-            circle.shadow(color: banner.tint.opacity(0.6), radius: 8)
+            CardIcon(symbol: banner.symbol, tint: banner.tint).modifier(Ringing(on: banner.ringing))
         }
     }
 
-    private func button(_ action: BannerAction, primary: Bool) -> some View {
+    /// Something ringing wants an answer at once: two round buttons, big enough to hit without aiming. Otherwise a word.
+    @ViewBuilder private func button(_ action: BannerAction, primary: Bool) -> some View {
         Button {
             action.perform()
             AppState.shared.dismissBanner()
         } label: {
-            Label(action.title, systemImage: action.symbol)
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(primary ? Color.black : Color.white)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .background(Capsule().fill(primary ? Color.white : Color.white.opacity(0.18)))
+            if banner.ringing {
+                Image(systemName: action.symbol)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(primary ? Color.white : banner.tint)
+                    .frame(width: AppState.cardIcon, height: AppState.cardIcon)
+                    .background(Circle().fill(primary ? AnyShapeStyle(Color.red) : AnyShapeStyle(banner.tint.opacity(0.24))))
+                    .contentShape(Circle())
+            } else {
+                Text(action.title)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(primary ? Color.black : Color.white)
+                    .padding(.horizontal, 14)
+                    .frame(height: 28)
+                    .background(Capsule().fill(primary ? Color.white : Color.islandFillHover))
+                    .contentShape(Capsule())
+            }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press)
+        .fixedSize()
+        .help(action.title)
+        .accessibilityLabel(action.title)
+    }
+}
+
+/// The round icon at the start of a banner or a card.
+struct CardIcon: View {
+    let symbol: String
+    let tint: Color
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.system(size: 16, weight: .semibold))
+            .foregroundStyle(tint)
+            .contentTransition(.symbolEffect(.replace))
+            .frame(width: AppState.cardIcon, height: AppState.cardIcon)
+            .background(Circle().fill(tint.opacity(0.22)))
+            .accessibilityHidden(true)
+    }
+}
+
+/// A symbol that gives one small bounce as it shows.
+private struct Arriving: ViewModifier {
+    @State private var here = false
+
+    func body(content: Content) -> some View {
+        content
+            .symbolEffect(.bounce, options: .nonRepeating, value: here)
+            .onAppear { if !Motion.reduced { DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { here = true } } }
+    }
+}
+
+/// Shaken like a bell: two quick shakes, then a pause.
+private struct Ringing: ViewModifier {
+    let on: Bool
+
+    func body(content: Content) -> some View {
+        if on && !Motion.reduced {
+            content.keyframeAnimator(initialValue: 0.0, repeating: true) { view, angle in
+                view.rotationEffect(.degrees(angle))
+            } keyframes: { _ in
+                KeyframeTrack {
+                    CubicKeyframe(14, duration: 0.07)
+                    CubicKeyframe(-12, duration: 0.12)
+                    CubicKeyframe(9, duration: 0.12)
+                    CubicKeyframe(-6, duration: 0.12)
+                    CubicKeyframe(0, duration: 0.12)
+                    LinearKeyframe(0, duration: 0.75)
+                }
+            }
+        } else {
+            content
+        }
     }
 }

@@ -363,25 +363,25 @@ struct SafariMediaRow: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            chip("safari", "Tab") { Safari.showTab(matching: title) }
-            chip("gobackward.10", "") { Safari.skip(-10, title: title) }
-            chip("goforward.10", "") { Safari.skip(10, title: title) }
+            chip("safari", "Show the tab") { Safari.showTab(matching: title) }
+            chip("gobackward.10", "Back 10 seconds") { Safari.skip(-10, title: title) }
+            chip("goforward.10", "Ahead 10 seconds") { Safari.skip(10, title: title) }
             chip("speedometer", "Speed") { Safari.cycleSpeed(title: title) }
-            chip("pip.enter", "PiP") { Safari.pictureInPicture(title: title) }
+            chip("rectangle.on.rectangle", "Picture in Picture") { Safari.pictureInPicture(title: title) }
         }
     }
 
     private func chip(_ symbol: String, _ label: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            HStack(spacing: 4) {
-                Image(systemName: symbol).font(.system(size: 10.5, weight: .semibold))
-                if !label.isEmpty { Text(label).font(.system(size: 10, weight: .semibold)) }
-            }
-            .foregroundStyle(.white.opacity(0.8))
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
-            .background(Capsule().fill(Color.white.opacity(0.1)))
+            Image(systemName: symbol)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(Color.islandSecondary)
+                .frame(width: 28, height: 28)
+                .background(Circle().fill(Color.islandFill))
+                .contentShape(Circle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press)
+        .help(label)
+        .accessibilityLabel(label)
     }
 }

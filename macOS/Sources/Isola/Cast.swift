@@ -801,7 +801,7 @@ struct TVWidget: View {
                 Spacer(minLength: 0)
                 VStack(spacing: 4) {
                     Image(systemName: "tv").font(.system(size: 22))
-                    Text("Looking for TVs…").font(.system(size: 10, weight: .medium)).foregroundStyle(.white.opacity(0.55))
+                    Text("Looking for TVs…").font(.system(size: 10, weight: .medium)).foregroundStyle(Color.islandSecondary)
                 }
                 .frame(maxWidth: .infinity)
                 Spacer(minLength: 0)
@@ -830,7 +830,7 @@ struct TVWidget: View {
             if tvs.devices.isEmpty { Text("No TVs found on this network") }
         } label: {
             Text(tvs.chosen?.name ?? "Choose")
-                .font(.system(size: 9, weight: .semibold))
+                .font(.system(size: 10, weight: .semibold))
                 .foregroundStyle(.white.opacity(0.75))
                 .lineLimit(1)
                 .padding(.horizontal, 7)
@@ -850,7 +850,7 @@ struct TVWidget: View {
                 Text(!p.title.isEmpty ? p.title : (p.idle ? (tvs.connected ? "Nothing playing" : "Connecting…") : p.app))
                     .font(.system(size: 12, weight: .semibold)).lineLimit(1)
                 Text(!p.subtitle.isEmpty ? p.subtitle : (!p.title.isEmpty ? p.app : p.status))
-                    .font(.system(size: 10)).foregroundStyle(.white.opacity(0.6)).lineLimit(1)
+                    .font(.system(size: 10)).foregroundStyle(Color.islandSecondary).lineLimit(1)
             }
             Spacer(minLength: 0)
         }
@@ -867,7 +867,7 @@ struct TVWidget: View {
                         })
                     Text(Self.clock(p.duration)).font(.system(size: 8, weight: .medium).monospacedDigit())
                 }
-                .foregroundStyle(.white.opacity(0.6))
+                .foregroundStyle(Color.islandSecondary)
             }
         }
         Spacer(minLength: 0)
@@ -887,7 +887,7 @@ struct TVWidget: View {
             castMenu(p)
         }
         if !tvs.note.isEmpty {
-            Text(tvs.note).font(.system(size: 9, weight: .medium)).foregroundStyle(.white.opacity(0.7)).lineLimit(1)
+            Text(tvs.note).font(.system(size: 10, weight: .medium)).foregroundStyle(Color.islandSecondary).lineLimit(1)
         }
     }
 
@@ -902,7 +902,7 @@ struct TVWidget: View {
             }
         } label: {
             Image(systemName: "airplayvideo")
-                .font(.system(size: 10, weight: .bold))
+                .font(.system(size: 10, weight: .semibold))
                 .frame(width: 24, height: 24)
                 .background(Circle().fill(Color.white.opacity(0.18)))
         }
@@ -925,7 +925,7 @@ struct TVWidget: View {
         .buttonStyle(.bordered)
         .controlSize(.small)
         Text(tvs.note.isEmpty ? "AirPlay: send Music's sound or this screen." : tvs.note)
-            .font(.system(size: 9)).foregroundStyle(.white.opacity(0.6)).lineLimit(1)
+            .font(.system(size: 10)).foregroundStyle(Color.islandSecondary).lineLimit(1)
         Spacer(minLength: 0)
     }
 
@@ -935,7 +935,7 @@ struct TVWidget: View {
             if let url = p.artwork {
                 AsyncImage(url: url) { image in image.resizable().scaledToFill() } placeholder: { Color.clear }
             } else {
-                Image(systemName: tvs.chosen?.symbol ?? "tv.fill").font(.system(size: 15)).foregroundStyle(.white.opacity(0.7))
+                Image(systemName: tvs.chosen?.symbol ?? "tv.fill").font(.system(size: 15)).foregroundStyle(Color.islandSecondary)
             }
         }
         .frame(width: 38, height: 38)

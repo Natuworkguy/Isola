@@ -321,7 +321,7 @@ struct IslandMark: View {
 /// style and material taken from the settings below as they change. It breathes open now and then, so you see both.
 struct IslandPreview: View {
     @AppStorage(Prefs.style) private var style: IslandStyle = .auto
-    @AppStorage(Prefs.material) private var material: IslandMaterial = .glass
+    @AppStorage(Prefs.material) private var material: IslandMaterial = .solid
     @AppStorage(Prefs.idleWidth) private var idleWidth = 150.0
     @AppStorage(Prefs.idleHeight) private var idleHeight = 30.0
     @AppStorage(Prefs.floatingGap) private var floatingGap = 3.0
@@ -372,16 +372,14 @@ struct IslandPreview: View {
             .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.primary.opacity(0.1)))
             .shadow(color: .black.opacity(0.08), radius: 8, y: 3)
         }
-        .onReceive(beat) { _ in withAnimation(.spring(response: 0.55, dampingFraction: 0.8)) { open.toggle() } }
+        .onReceive(beat) { _ in withAnimation(open ? Motion.close : Motion.open) { open.toggle() } }
         .accessibilityLabel("Preview of the island")
     }
 
     @ViewBuilder
     private func islandShape(open: Bool, floating: Bool) -> some View {
-        let radius: CGFloat = open ? 22 : 12
-        let shape = UnevenRoundedRectangle(topLeadingRadius: floating ? radius : 0, bottomLeadingRadius: radius,
-                                           bottomTrailingRadius: radius, topTrailingRadius: floating ? radius : 0,
-                                           style: .continuous)
+        let radius: CGFloat = open ? 22 : (floating ? 15 : 12)
+        let shape = IslandShape(top: floating ? radius : 0, bottom: radius, shoulder: open ? 9 : 5)
         if material == .glass {
             shape.fill(.black.opacity(0.55)).background(.ultraThinMaterial, in: shape)
                 .overlay(shape.stroke(.white.opacity(0.2), lineWidth: 0.5))
@@ -594,7 +592,7 @@ struct KeyCaps: View {
 struct DisplaySettings: View {
     @AppStorage(Prefs.display) private var display: DisplayChoice = .auto
     @AppStorage(Prefs.style) private var style: IslandStyle = .auto
-    @AppStorage(Prefs.material) private var material: IslandMaterial = .glass
+    @AppStorage(Prefs.material) private var material: IslandMaterial = .solid
     @AppStorage(Prefs.artTint) private var artTint = true
     @AppStorage(Prefs.idleBehavior) private var idleBehavior: IdleBehavior = .visible
     @AppStorage(Prefs.idleWidth) private var idleWidth = 150.0
@@ -627,7 +625,7 @@ struct DisplaySettings: View {
                     ForEach(IslandMaterial.allCases) { Text($0.title).tag($0) }
                 }.setting("Island material")
                 Toggle("Tint with album artwork", isOn: $artTint).setting("Tint with album artwork")
-                Text("Both materials work in every style: Dynamic Glass or solid black, floating in the menu bar or attached to the top edge. Around a MacBook's camera notch the closed island stays black, to blend with the notch.")
+                Text("Black is one with the screen's edge and easiest to read. Dynamic Glass takes on the colours behind it. Both work floating in the menu bar or attached to the top edge; around a MacBook's camera notch the closed island is always black, and with Reduce Transparency on, so is the rest.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

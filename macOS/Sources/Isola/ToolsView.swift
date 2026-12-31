@@ -67,7 +67,7 @@ struct ToolsView: View {
     }
 
     private var grid: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 8) {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 4), spacing: 10) {
             ForEach(tools) { tool in
                 ToolTile(title: tool.title, symbol: tool.symbol, colors: tool.colors, keys: tool.keys,
                          action: tool.perform)
@@ -93,30 +93,31 @@ private struct ToolTile: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 9) {
-                RoundedRectangle(cornerRadius: 9, style: .continuous)
-                    .fill(LinearGradient(colors: colors, startPoint: .top, endPoint: .bottom))
-                    .frame(width: 30, height: 30)
-                    .overlay(Image(systemName: symbol).font(.system(size: 14, weight: .semibold)).foregroundStyle(Color.white))
-                    .shadow(color: colors.last?.opacity(0.45) ?? .clear, radius: hovering ? 6 : 2, y: 1)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.system(size: 11.5, weight: .semibold)).lineLimit(1)
-                    Text(keys.isEmpty ? "Click" : keys)
-                        .font(.system(size: 9.5, weight: .medium, design: .rounded))
-                        .foregroundStyle(Color.white.opacity(0.45))
-                        .lineLimit(1)
+            HStack(spacing: 10) {
+                Image(systemName: symbol)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(colors.first ?? .white)
+                    .frame(width: 32, height: 32)
+                    .background(Circle().fill(Color.islandFill))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title).font(.system(size: 12, weight: .semibold)).lineLimit(1)
+                    if !keys.isEmpty {
+                        Text(keys)
+                            .font(.system(size: 11))
+                            .foregroundStyle(Color.islandSecondary)
+                            .lineLimit(1)
+                    }
                 }
                 .minimumScaleFactor(0.8)
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, 9)
-            .frame(maxWidth: .infinity, minHeight: 46, maxHeight: 46)
-            .background(RoundedRectangle(cornerRadius: 13, style: .continuous)
-                .fill(Color.white.opacity(hovering ? 0.13 : 0.06)))
-            .contentShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
-            .scaleEffect(hovering ? 1.03 : 1)
+            .padding(.horizontal, 10)
+            .frame(maxWidth: .infinity, minHeight: 56, maxHeight: 56)
+            .background(RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(hovering ? Color.islandFillHover : Color.islandFill))
+            .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressCard)
         .onHover { hovering = $0 }
         .animation(.easeOut(duration: 0.15), value: hovering)
     }

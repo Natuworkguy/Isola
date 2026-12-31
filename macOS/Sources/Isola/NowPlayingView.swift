@@ -2,13 +2,14 @@ import SwiftUI
 
 struct NowPlayingView: View {
     @ObservedObject var monitor: NowPlayingMonitor
+    @EnvironmentObject private var state: AppState
     @ObservedObject private var floating = FloatingPlayer.shared
     @State private var scrubFraction: Double?
     /// The player clicked in the list, grown to fill the tab, while more than one plays.
     @State private var focusedID: String?
     @Namespace private var hero
 
-    private static let grow = Animation.spring(response: 0.5, dampingFraction: 0.84)
+    private static var grow: Animation { Motion.open }
 
     var body: some View {
         content
@@ -34,7 +35,7 @@ struct NowPlayingView: View {
                         HStack {
                             Text("\(monitor.players.count) playing")
                                 .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(.white.opacity(0.55))
+                                .foregroundStyle(Color.islandSecondary)
                             Spacer()
                             popOutButton
                         }
@@ -47,22 +48,26 @@ struct NowPlayingView: View {
                 }
             }
         } else if monitor.hasTrack {
-            HStack(spacing: 24) {
-                ArtworkView(image: monitor.artwork, icon: monitor.sourceIcon, size: 132, radius: 20)
-                    .shadow(color: monitor.tint.opacity(0.55), radius: 24, y: 8)
+            HStack(spacing: 20) {
+                ArtworkView(image: monitor.artwork, icon: monitor.sourceIcon, size: 176, radius: AppState.innerRadius)
                     .scaleEffect(monitor.isPlaying ? 1 : 0.94)
-                    .animation(.spring(response: 0.5, dampingFraction: 0.7), value: monitor.isPlaying)
+                    .animation(Motion.settle, value: monitor.isPlaying)
+                    .landsArt(state.artFlying)
 
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack { sourceChip; RumbleIndicator(source: monitor.shownBundleID, title: monitor.title, artist: monitor.artist, playing: monitor.isPlaying) }
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 6) {
+                        source
+                        RumbleIndicator(source: monitor.shownBundleID, title: monitor.title, artist: monitor.artist, playing: monitor.isPlaying)
+                    }
+                    .padding(.bottom, 4)
                     Text(monitor.title)
-                        .font(.system(size: 20, weight: .bold))
+                        .font(.system(size: 20, weight: .semibold))
                         .lineLimit(1)
                     Text(monitor.artist)
-                        .font(.system(size: 14, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.62))
+                        .font(.system(size: 14))
+                        .foregroundStyle(Color.islandSecondary)
                         .lineLimit(1)
-                    LyricLine(size: 12.5)
+                    LyricLine(size: 13)
                         .padding(.top, 2)
 
                     Spacer(minLength: 6)
@@ -74,40 +79,34 @@ struct NowPlayingView: View {
                         Spacer()
                         Text("-" + Self.format(max(monitor.duration - displayPosition, 0)))
                     }
-                    .font(.system(size: 10, weight: .medium).monospacedDigit())
-                    .foregroundStyle(.white.opacity(0.5))
+                    .font(.system(size: 11, weight: .medium).monospacedDigit())
+                    .foregroundStyle(Color.islandSecondary)
 
-                    HStack(spacing: 30) {
-                        control("backward.fill", 17, monitor.previous)
-                            .disabled(!monitor.canPrevious)
-                            .opacity(monitor.canPrevious ? 1 : 0.35)
-                        control(monitor.isPlaying ? "pause.fill" : "play.fill", 25, monitor.togglePlayPause)
-                        control("forward.fill", 17, monitor.next)
-                            .disabled(!monitor.canNext)
-                            .opacity(monitor.canNext ? 1 : 0.35)
+                    HStack(spacing: 6) {
+                        TransportButtons(playing: monitor.isPlaying, canPrevious: monitor.canPrevious, canNext: monitor.canNext,
+                                         size: 26, previous: monitor.previous, toggle: monitor.togglePlayPause, next: monitor.next)
+                            // A background player cannot be reached by the Mac's media commands.
+                            .disabled(monitor.isBackground)
+                            .opacity(monitor.isBackground ? 0.35 : 1)
+                        Spacer(minLength: 0)
+                        if Safari.isSafari(monitor.shownBundleID) && !monitor.isBackground {
+                            SafariMediaRow(title: monitor.title)
+                        }
+                        popOutButton
                     }
-                    // A background player cannot be reached by the Mac's media commands.
-                    .disabled(monitor.isBackground)
-                    .opacity(monitor.isBackground ? 0.35 : 1)
-                    .frame(maxWidth: .infinity)
                     .padding(.top, 2)
-                    if Safari.isSafari(monitor.shownBundleID) && !monitor.isBackground {
-                        SafariMediaRow(title: monitor.title)
-                            .frame(maxWidth: .infinity)
-                            .padding(.top, 4)
-                    }
                 }
-                .frame(maxWidth: 300)
+                .padding(.vertical, 2)
+                .frame(maxWidth: .infinity)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .overlay(alignment: .topTrailing) { popOutButton }
         } else {
             VStack(spacing: 8) {
                 Image(systemName: "music.note.list").font(.system(size: 30))
                 Text("Nothing playing").font(.system(size: 15, weight: .semibold))
                 Text("Play music or a video in any app.")
                     .font(.system(size: 12))
-                    .foregroundStyle(.white.opacity(0.5))
+                    .foregroundStyle(Color.islandSecondary)
             }
             .foregroundStyle(.white.opacity(0.8))
         }
@@ -117,30 +116,29 @@ struct NowPlayingView: View {
     private var popOutButton: some View {
         Button { floating.toggle() } label: {
             Image(systemName: floating.isShown ? "pip.exit" : "pip.enter")
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(.white.opacity(floating.isShown ? 0.9 : 0.55))
-                .frame(width: 28, height: 24)
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(floating.isShown ? Color.white : Color.islandSecondary)
+                .contentTransition(.symbolEffect(.replace))
+                .frame(width: 32, height: 32)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press)
         .help(floating.isShown ? "Close the floating player" : "Open the floating player")
+        .accessibilityLabel(floating.isShown ? "Close the floating player" : "Open the floating player")
     }
 
-    @ViewBuilder private var sourceChip: some View {
+    /// The app it comes from, quietly.
+    @ViewBuilder private var source: some View {
         if !monitor.sourceName.isEmpty {
             HStack(spacing: 5) {
                 if let icon = monitor.sourceIcon {
-                    Image(nsImage: icon).resizable().frame(width: 12, height: 12)
+                    Image(nsImage: icon).resizable().frame(width: 15, height: 15)
                 }
                 Text(monitor.isBackground ? "\(monitor.sourceName) · in the background" : monitor.sourceName)
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.7))
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(Color.islandSecondary)
                     .lineLimit(1)
             }
-            .padding(.horizontal, 7)
-            .padding(.vertical, 3)
-            .background(Capsule().fill(Color.white.opacity(0.12)))
-            .padding(.bottom, 3)
         }
     }
 
@@ -161,9 +159,8 @@ struct NowPlayingView: View {
                 Capsule()
                     .fill(Color.white)
                     .frame(width: max(width * fraction, 0))
-                    .shadow(color: monitor.tint.opacity(0.8), radius: scrubFraction == nil ? 0 : 6)
             }
-            .frame(height: scrubFraction == nil ? 5 : 8)
+            .frame(height: scrubFraction == nil ? 6 : 10)
             .frame(maxHeight: .infinity)
             .contentShape(Rectangle())
             .gesture(
@@ -182,20 +179,9 @@ struct NowPlayingView: View {
                         scrubFraction = nil
                     }
             )
-            .animation(.easeOut(duration: 0.15), value: scrubFraction == nil)
+            .animation(Motion.touch, value: scrubFraction == nil)
         }
         .frame(height: 16)
-    }
-
-    private func control(_ symbol: String, _ size: CGFloat, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: size))
-                .frame(width: 34, height: 30)
-                .contentTransition(.symbolEffect(.replace))
-                .animation(.snappy(duration: 0.25), value: symbol)
-        }
-        .buttonStyle(.plain)
     }
 
     private static func format(_ seconds: Double) -> String {
@@ -231,13 +217,12 @@ struct PlayerCard: View {
     let select: () -> Void
     @State private var hovering = false
 
-    private static let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+    private static let shape = RoundedRectangle(cornerRadius: AppState.innerRadius, style: .continuous)
 
     var body: some View {
         HStack(spacing: 14) {
             ArtworkView(image: player.artwork, icon: player.icon, size: 58, radius: 12)
                 .matchedGeometryEffect(id: "art-\(player.id)", in: hero)
-                .shadow(color: player.tint.opacity(0.45), radius: 10, y: 4)
 
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 5) {
@@ -248,15 +233,15 @@ struct PlayerCard: View {
                     Text(player.controllable ? player.name : "\(player.name) · in the background")
                 }
                 .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.6))
+                .foregroundStyle(Color.islandSecondary)
                 .lineLimit(1)
                 Text(player.info.title.isEmpty ? player.name : player.info.title)
-                    .font(.system(size: 14, weight: .bold))
+                    .font(.system(size: 14, weight: .semibold))
                     .lineLimit(1)
                 if !player.info.artist.isEmpty {
                     Text(player.info.artist)
                         .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.6))
+                        .foregroundStyle(Color.islandSecondary)
                         .lineLimit(1)
                 }
             }
@@ -264,15 +249,10 @@ struct PlayerCard: View {
             Spacer(minLength: 8)
 
             if player.controllable {
-                HStack(spacing: 14) {
-                    control("backward.fill", 13, .previous)
-                        .disabled(!player.canPrevious)
-                        .opacity(player.canPrevious ? 1 : 0.35)
-                    control(player.isPlaying ? "pause.fill" : "play.fill", 19, .playPause)
-                    control("forward.fill", 13, .next)
-                        .disabled(!player.canNext)
-                        .opacity(player.canNext ? 1 : 0.35)
-                }
+                TransportButtons(playing: player.isPlaying, canPrevious: player.canPrevious, canNext: player.canNext, size: 19,
+                                 previous: { monitor.perform(.previous, on: player) },
+                                 toggle: { monitor.perform(.playPause, on: player) },
+                                 next: { monitor.perform(.next, on: player) })
             } else {
                 // The Mac's media commands cannot reach this app; a click brings it forward instead.
                 HStack(spacing: 10) {
@@ -285,7 +265,7 @@ struct PlayerCard: View {
             }
         }
         .padding(10)
-        .background(Self.shape.fill(Color.white.opacity(hovering ? 0.11 : 0.07))
+        .background(Self.shape.fill(hovering ? Color.islandFillHover : Color.islandFill)
             .matchedGeometryEffect(id: "card-\(player.id)", in: hero))
         .overlay(alignment: .bottom) { progress }
         .clipShape(Self.shape)
@@ -310,17 +290,56 @@ struct PlayerCard: View {
             }
         }
     }
+}
 
-    private func control(_ symbol: String, _ size: CGFloat, _ command: NowPlayingMonitor.Command) -> some View {
-        Button {
-            monitor.perform(command, on: player)
-        } label: {
+/// Back, play or pause, and on. Each has a disc that shows under the pointer, and the first one's symbol, not its disc,
+/// lines up with what is above.
+struct TransportButtons: View {
+    let playing: Bool
+    let canPrevious: Bool
+    let canNext: Bool
+    let size: CGFloat
+    let previous: () -> Void
+    let toggle: () -> Void
+    let next: () -> Void
+
+    var body: some View {
+        HStack(spacing: size * 0.3) {
+            TransportButton(symbol: "backward.fill", label: "Previous", size: size * 0.7, reach: size * 1.4, action: previous)
+                .disabled(!canPrevious)
+                .opacity(canPrevious ? 1 : 0.35)
+            TransportButton(symbol: playing ? "pause.fill" : "play.fill", label: playing ? "Pause" : "Play", size: size,
+                            reach: size * 1.4, action: toggle)
+            TransportButton(symbol: "forward.fill", label: "Next", size: size * 0.7, reach: size * 1.4, action: next)
+                .disabled(!canNext)
+                .opacity(canNext ? 1 : 0.35)
+        }
+        .padding(.leading, -size * 0.25)
+    }
+}
+
+private struct TransportButton: View {
+    let symbol: String
+    let label: String
+    let size: CGFloat
+    let reach: CGFloat
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: size))
-                .frame(width: 26, height: 26)
                 .contentTransition(.symbolEffect(.replace))
+                .animation(.snappy(duration: 0.25), value: symbol)
+                .frame(width: reach, height: reach)
+                .background(Circle().fill(hovering ? Color.islandFill : Color.clear))
+                .contentShape(Circle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press)
+        .onHover { hovering = $0 }
+        .animation(.easeOut(duration: 0.15), value: hovering)
+        .accessibilityLabel(label)
     }
 }
 
@@ -334,14 +353,14 @@ struct FocusedPlayer: View {
     let back: () -> Void
     @State private var shown = false
 
-    private static let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
+    private static let shape = RoundedRectangle(cornerRadius: AppState.innerRadius, style: .continuous)
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if shown {
                 Button(action: back) {
                     HStack(spacing: 4) {
-                        Image(systemName: "chevron.left").font(.system(size: 11, weight: .bold))
+                        Image(systemName: "chevron.left").font(.system(size: 11, weight: .semibold))
                         Text("All \(count)").font(.system(size: 11.5, weight: .semibold))
                     }
                     .foregroundStyle(.white.opacity(0.75))
@@ -350,15 +369,14 @@ struct FocusedPlayer: View {
                     .background(Capsule().fill(Color.white.opacity(0.1)))
                     .contentShape(Capsule())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.press)
                 .help("Back to all \(count) players")
                 .transition(.move(edge: .leading).combined(with: .opacity))
             }
 
             HStack(spacing: 20) {
-                ArtworkView(image: player.artwork, icon: player.icon, size: 116, radius: 18)
+                ArtworkView(image: player.artwork, icon: player.icon, size: 116, radius: 12)
                     .matchedGeometryEffect(id: "art-\(player.id)", in: hero)
-                    .shadow(color: player.tint.opacity(0.5), radius: 20, y: 8)
                     .scaleEffect(player.isPlaying ? 1 : 0.95)
 
                 VStack(alignment: .leading, spacing: 3) {
@@ -367,15 +385,15 @@ struct FocusedPlayer: View {
                         Text(player.controllable ? player.name : "\(player.name) · in the background")
                     }
                     .font(.system(size: 10.5, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.65))
+                    .foregroundStyle(Color.islandSecondary)
                     .lineLimit(1)
                     Text(player.info.title.isEmpty ? player.name : player.info.title)
-                        .font(.system(size: 18, weight: .bold))
+                        .font(.system(size: 18, weight: .semibold))
                         .lineLimit(2)
                     if !player.info.artist.isEmpty {
                         Text(player.info.artist)
                             .font(.system(size: 13, weight: .medium))
-                            .foregroundStyle(.white.opacity(0.62))
+                            .foregroundStyle(Color.islandSecondary)
                             .lineLimit(1)
                     }
                     Spacer(minLength: 6)
@@ -388,10 +406,10 @@ struct FocusedPlayer: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Self.shape.fill(Color.white.opacity(0.07))
+        .background(Self.shape.fill(Color.islandFill)
             .matchedGeometryEffect(id: "card-\(player.id)", in: hero))
         .onAppear {
-            withAnimation(.spring(response: 0.42, dampingFraction: 0.85).delay(0.12)) { shown = true }
+            withAnimation(Motion.settle.delay(0.12)) { shown = true }
         }
     }
 
@@ -414,23 +432,17 @@ struct FocusedPlayer: View {
                     Text("-" + Self.format(max(player.info.duration - elapsed, 0)))
                 }
                 .font(.system(size: 10, weight: .medium).monospacedDigit())
-                .foregroundStyle(.white.opacity(0.5))
+                .foregroundStyle(Color.islandSecondary)
             }
         }
     }
 
     @ViewBuilder private var actions: some View {
         if player.controllable {
-            HStack(spacing: 28) {
-                control("backward.fill", 16, .previous)
-                    .disabled(!player.canPrevious)
-                    .opacity(player.canPrevious ? 1 : 0.35)
-                control(player.isPlaying ? "pause.fill" : "play.fill", 23, .playPause)
-                control("forward.fill", 16, .next)
-                    .disabled(!player.canNext)
-                    .opacity(player.canNext ? 1 : 0.35)
-            }
-            .frame(maxWidth: .infinity)
+            TransportButtons(playing: player.isPlaying, canPrevious: player.canPrevious, canNext: player.canNext, size: 23,
+                             previous: { monitor.perform(.previous, on: player) },
+                             toggle: { monitor.perform(.playPause, on: player) },
+                             next: { monitor.perform(.next, on: player) })
         } else {
             // The Mac's media commands can't reach it; bring the app forward instead.
             Button { monitor.reveal(player) } label: {
@@ -440,19 +452,8 @@ struct FocusedPlayer: View {
                     .padding(.vertical, 6)
                     .background(Capsule().fill(Color.white.opacity(0.12)))
             }
-            .buttonStyle(.plain)
-            .frame(maxWidth: .infinity)
+            .buttonStyle(.press)
         }
-    }
-
-    private func control(_ symbol: String, _ size: CGFloat, _ command: NowPlayingMonitor.Command) -> some View {
-        Button { monitor.perform(command, on: player) } label: {
-            Image(systemName: symbol)
-                .font(.system(size: size))
-                .frame(width: 32, height: 28)
-                .contentTransition(.symbolEffect(.replace))
-        }
-        .buttonStyle(.plain)
     }
 
     private static func format(_ seconds: Double) -> String {

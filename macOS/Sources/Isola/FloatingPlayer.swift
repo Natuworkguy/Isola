@@ -154,16 +154,15 @@ struct FloatingPlayerView: View {
         if monitor.hasTrack {
             HStack(spacing: 12) {
                 ArtworkView(image: monitor.artwork, icon: monitor.sourceIcon, size: 80, radius: 14)
-                    .shadow(color: monitor.tint.opacity(0.5), radius: 10, y: 3)
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(monitor.title)
-                        .font(.system(size: 13, weight: .bold))
+                        .font(.system(size: 13, weight: .semibold))
                         .lineLimit(1)
                     if Lyrics.shared.lines.isEmpty {
                         Text(monitor.artist)
                             .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(.white.opacity(0.62))
+                            .foregroundStyle(Color.islandSecondary)
                             .lineLimit(1)
                     } else {
                         // Room for one line: the words, while there are any, in place of the artist.
@@ -172,19 +171,11 @@ struct FloatingPlayerView: View {
                     Spacer(minLength: 2)
                     scrubber
                         .disabled(monitor.isBackground || !monitor.canSeek)
-                    HStack(spacing: 22) {
-                        control("backward.fill", 13, monitor.previous)
-                            .disabled(!monitor.canPrevious)
-                            .opacity(monitor.canPrevious ? 1 : 0.35)
-                        control(monitor.isPlaying ? "pause.fill" : "play.fill", 19, monitor.togglePlayPause)
-                        control("forward.fill", 13, monitor.next)
-                            .disabled(!monitor.canNext)
-                            .opacity(monitor.canNext ? 1 : 0.35)
-                    }
-                    // A background player cannot be reached by the Mac's media commands.
-                    .disabled(monitor.isBackground)
-                    .opacity(monitor.isBackground ? 0.35 : 1)
-                    .frame(maxWidth: .infinity)
+                    TransportButtons(playing: monitor.isPlaying, canPrevious: monitor.canPrevious, canNext: monitor.canNext,
+                                     size: 19, previous: monitor.previous, toggle: monitor.togglePlayPause, next: monitor.next)
+                        // A background player cannot be reached by the Mac's media commands.
+                        .disabled(monitor.isBackground)
+                        .opacity(monitor.isBackground ? 0.35 : 1)
                 }
                 .padding(.trailing, 14)
             }
@@ -196,7 +187,7 @@ struct FloatingPlayerView: View {
                     Text("Nothing playing").font(.system(size: 13, weight: .semibold))
                     Text("Play music or a video in any app.")
                         .font(.system(size: 11))
-                        .foregroundStyle(.white.opacity(0.5))
+                        .foregroundStyle(Color.islandSecondary)
                 }
             }
             .foregroundStyle(.white.opacity(0.8))
@@ -207,11 +198,11 @@ struct FloatingPlayerView: View {
     private var closeButton: some View {
         Button { player.hide() } label: {
             Image(systemName: "xmark")
-                .font(.system(size: 8, weight: .bold))
+                .font(.system(size: 8, weight: .semibold))
                 .frame(width: 18, height: 18)
                 .background(Circle().fill(Color.white.opacity(0.18)))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press)
         .padding(8)
         .opacity(hovering ? 1 : 0)
         .help("Close the floating player")
@@ -249,17 +240,6 @@ struct FloatingPlayerView: View {
         }
         .frame(height: 12)
     }
-
-    private func control(_ symbol: String, _ size: CGFloat, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: size))
-                .frame(width: 28, height: 22)
-                .contentTransition(.symbolEffect(.replace))
-                .animation(.snappy(duration: 0.25), value: symbol)
-        }
-        .buttonStyle(.plain)
-    }
 }
 
 /// Another app playing, as a row under the floating player's main card: its cover, what it plays, and its controls,
@@ -278,7 +258,7 @@ struct MiniPlayerRow: View {
                     .lineLimit(1)
                 Text(player.info.artist.isEmpty ? player.name : "\(player.info.artist) · \(player.name)")
                     .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.55))
+                    .foregroundStyle(Color.islandSecondary)
                     .lineLimit(1)
             }
             Spacer(minLength: 6)
@@ -308,6 +288,6 @@ struct MiniPlayerRow: View {
                 .frame(width: 24, height: 24)
                 .contentTransition(.symbolEffect(.replace))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press)
     }
 }

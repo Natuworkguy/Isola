@@ -83,6 +83,19 @@ public static class Activities
         return best is not null && mediaPlaying && best.Priority <= 1 ? null : best;
     }
 
+    /// <summary>
+    /// What the bubble beside the closed island shows, when two things go on at once: what plays while an activity has
+    /// the island, or else the next activity.
+    /// </summary>
+    public static (bool Media, LiveActivity? Activity) Second(bool media)
+    {
+        if (!Settings.Current.IslandOn) return (false, null);
+        var first = Compact(media);
+        if (first is not null && media) return (true, null);
+        if (first is null && !media) return (false, null);
+        return (false, list.Where(a => a.Id != first?.Id).OrderByDescending(a => a.Priority).FirstOrDefault());
+    }
+
     public static LiveActivity? Find(string id) => list.FirstOrDefault(a => a.Id == id);
 
     /// <summary>Starts an activity, or updates the one with the same id in place.</summary>

@@ -20,7 +20,7 @@ namespace Isola.Views;
 /// <summary>A widget the Home tab can show: its name, icon and gallery colours.</summary>
 sealed record HomeWidgetInfo(string Id, string Title, string Glyph, Color Top, Color Bottom, bool Wide = false, bool Separator = false)
 {
-    public double Width => Separator ? 28 : Wide ? 250 : 120;
+    public double Width => Separator ? 28 : Wide ? 234 : 112;
 }
 
 /// <summary>Every widget there is. The pencil on the Home tab chooses which show, and in what order.</summary>
@@ -144,6 +144,8 @@ sealed class HomeView : ITabView
 
         row.LayoutTransform = rowScale;
         rowScroll = HorizontalScroller(row);
+        // Each widget brings half the gap around it, which the ends of the row don't need.
+        rowScroll.Margin = new Thickness(-5, 0, -5, 0);
         rowHost.Children.Add(rowScroll);
         emptyHint = Hint(Ui.Tiles, "No widgets", "Click the pencil to add some.");
         dropHint = new Grid
@@ -152,7 +154,7 @@ sealed class HomeView : ITabView
             Children =
             {
                 new Rectangle { RadiusX = 16, RadiusY = 16, Stroke = Ui.White(0.35), StrokeThickness = 1, StrokeDashArray = new DoubleCollection { 4, 3 } },
-                Centered(Ui.Label("Drag widgets here", 12, FontWeights.SemiBold, 0.6)),
+                Centered(Ui.Label("Drag widgets here", 12, FontWeights.SemiBold, Ui.Second)),
             },
         };
         ((TextBlock)((Grid)dropHint).Children[1]).VerticalAlignment = VerticalAlignment.Center;
@@ -435,7 +437,6 @@ sealed class HomeView : ITabView
         {
             Width = 30, Height = 30, CornerRadius = new CornerRadius(15), Background = Ui.Brush(Ui.Blue), Cursor = Cursors.Hand,
             Child = Ui.Glyph(Ui.Check, 12), Margin = new Thickness(8, 0, 0, 0), ToolTip = "Done",
-            Effect = Ui.Glow(Ui.Blue, 10, 0.5),
         };
         Ui.Hover(done, Ui.Brush(Ui.Blue), Ui.Brush(Ui.Rgb(64, 156, 255)));
         done.MouseLeftButtonUp += (_, e) => { e.Handled = true; SetEditing(false); };
@@ -446,8 +447,8 @@ sealed class HomeView : ITabView
         dock.Children.Add(HorizontalScroller(strip));
         return new Border
         {
-            Child = dock, Height = GalleryHeight, VerticalAlignment = VerticalAlignment.Bottom, CornerRadius = new CornerRadius(18),
-            Background = Ui.White(0.06), BorderBrush = Ui.White(0.08), BorderThickness = new Thickness(0.5),
+            Child = dock, Height = GalleryHeight, VerticalAlignment = VerticalAlignment.Bottom, CornerRadius = new CornerRadius(20),
+            Background = Ui.Fill,
         };
     }
 
@@ -554,7 +555,7 @@ sealed class HomeView : ITabView
         var heading = Centered(Ui.Label(title, 14, FontWeights.SemiBold, 0.85));
         heading.Margin = new Thickness(0, 6, 0, 2);
         panel.Children.Add(heading);
-        panel.Children.Add(Centered(Ui.Label(detail, 11, FontWeights.Normal, 0.5)));
+        panel.Children.Add(Centered(Ui.Label(detail, 11, FontWeights.Normal, Ui.Second)));
         return panel;
     }
 
@@ -624,8 +625,8 @@ sealed class HomeView : ITabView
             else
             {
                 var header = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
-                header.Children.Add(Ui.Glyph(info.Glyph, 10, Ui.White(0.55)));
-                var name = Ui.Label(info.Title.ToUpperInvariant(), 9.5, FontWeights.SemiBold, 0.55);
+                header.Children.Add(Ui.Glyph(info.Glyph, 11, Ui.White(Ui.Second)));
+                var name = Ui.Label(info.Title, 11, FontWeights.Medium, Ui.Second);
                 name.Margin = new Thickness(5, 0, 0, 0);
                 name.VerticalAlignment = VerticalAlignment.Center;
                 header.Children.Add(name);
@@ -635,16 +636,16 @@ sealed class HomeView : ITabView
                 dock.Children.Add(widget.Root);
                 card = new Border
                 {
-                    Child = dock, Padding = new Thickness(12), CornerRadius = new CornerRadius(18), ClipToBounds = true,
-                    Background = Ui.White(0.07), BorderBrush = Ui.White(0.06), BorderThickness = new Thickness(0.5),
+                    Child = dock, Padding = new Thickness(12), CornerRadius = new CornerRadius(20), ClipToBounds = true,
+                    Background = Ui.Fill,
                 };
             }
             var ghostIcon = HomeWidgetCatalog.Icon(info, info.Separator ? 20 : 56);
             ghostIcon.Opacity = 0.45;
-            placeholder = new Border { CornerRadius = new CornerRadius(18), Background = Ui.White(0.05), Child = ghostIcon, Visibility = Visibility.Collapsed };
+            placeholder = new Border { CornerRadius = new CornerRadius(20), Background = Ui.White(0.05), Child = ghostIcon, Visibility = Visibility.Collapsed };
             dash = new Rectangle
             {
-                RadiusX = 18, RadiusY = 18, Stroke = Ui.White(0.5), StrokeThickness = 1.6, StrokeDashArray = new DoubleCollection { 4, 3 },
+                RadiusX = 20, RadiusY = 20, Stroke = Ui.White(0.5), StrokeThickness = 1.6, StrokeDashArray = new DoubleCollection { 4, 3 },
                 IsHitTestVisible = false, Visibility = Visibility.Collapsed,
             };
             badge = new Border
@@ -770,10 +771,9 @@ sealed class HomeView : ITabView
             Children.Add(arc);
         }
 
-        public void Set(double value, Color a, Color b)
+        public void Set(double value, Color color)
         {
-            arc.Stroke = new LinearGradientBrush(a, b, 45);
-            arc.Effect = Ui.Glow(a, 10, 0.5);
+            arc.Stroke = Ui.Brush(color);
             if (value >= 0.9999)
             {
                 arc.Data = new EllipseGeometry(new Point(size / 2, size / 2), (size - line) / 2, (size - line) / 2);
@@ -832,8 +832,7 @@ sealed class HomeView : ITabView
         readonly StackPanel root = new() { VerticalAlignment = VerticalAlignment.Center };
         readonly TextBlock time = Centered(Ui.Label("", 30, FontWeights.SemiBold, 1, Ui.Display));
         readonly TextBlock weekday = Centered(Ui.Label("", 12, FontWeights.SemiBold, 0.9));
-        readonly TextBlock date = Centered(Ui.Label("", 11, FontWeights.Normal, 0.55));
-        readonly Bar seconds = new(Ui.Brush(Ui.Orange), 3);
+        readonly TextBlock date = Centered(Ui.Label("", 11, FontWeights.Normal, Ui.Second));
 
         public override FrameworkElement Root => root;
 
@@ -843,8 +842,6 @@ sealed class HomeView : ITabView
             weekday.Margin = new Thickness(0, 2, 0, 0);
             root.Children.Add(weekday);
             root.Children.Add(date);
-            seconds.Margin = new Thickness(6, 12, 6, 0);
-            root.Children.Add(seconds);
         }
 
         public override void Refresh() => Tick();
@@ -855,7 +852,6 @@ sealed class HomeView : ITabView
             time.Text = now.ToString(CultureInfo.CurrentCulture.DateTimeFormat.ShortTimePattern.Replace("tt", "").Trim());
             weekday.Text = now.ToString("dddd");
             date.Text = now.ToString("MMMM d");
-            seconds.Set((now.Second + now.Millisecond / 1000.0) / 60);
         }
     }
 
@@ -939,12 +935,12 @@ sealed class HomeView : ITabView
                 if (rows.Count == 3 || local == windows || local == iana || localIana == iana) continue;
                 if (Find(iana, windows) is not { } zone) continue;
                 var head = new DockPanel { Margin = new Thickness(0, rows.Count > 0 ? 6 : 0, 0, 0) };
-                var offset = Ui.Label("", 8.5, FontWeights.Medium, 0.4);
+                var offset = Ui.Label("", 8.5, FontWeights.Medium, Ui.Second);
                 DockPanel.SetDock(offset, Dock.Right);
                 head.Children.Add(offset);
-                head.Children.Add(Ui.Label(name, 9.5, FontWeights.SemiBold, 0.55));
+                head.Children.Add(Ui.Label(name, 9.5, FontWeights.SemiBold, Ui.Second));
                 root.Children.Add(head);
-                var time = Ui.Label("", 15, FontWeights.Bold, 1, Ui.Display);
+                var time = Ui.Label("", 15, FontWeights.SemiBold, 1, Ui.Display);
                 root.Children.Add(time);
                 rows.Add((zone, time, offset));
             }
@@ -980,9 +976,9 @@ sealed class HomeView : ITabView
     sealed class DateWidget : Widget
     {
         readonly StackPanel root = new() { VerticalAlignment = VerticalAlignment.Center };
-        readonly TextBlock weekday = Ui.Label("", 11, FontWeights.Bold);
-        readonly TextBlock day = Ui.Label("", 50, FontWeights.Bold, 1, Ui.Display);
-        readonly TextBlock month = Ui.Label("", 10, FontWeights.Medium, 0.55);
+        readonly TextBlock weekday = Ui.Label("", 11, FontWeights.SemiBold);
+        readonly TextBlock day = Ui.Label("", 50, FontWeights.SemiBold, 1, Ui.Display);
+        readonly TextBlock month = Ui.Label("", 10, FontWeights.Medium, Ui.Second);
 
         public override FrameworkElement Root => root;
 
@@ -1022,7 +1018,7 @@ sealed class HomeView : ITabView
             drawn = today;
             root.Children.Clear();
 
-            var title = Ui.Label(today.ToString("MMMM").ToUpper(), 10, FontWeights.Bold);
+            var title = Ui.Label(today.ToString("MMMM").ToUpper(), 10, FontWeights.SemiBold);
             title.Foreground = Ui.Brush(Ui.Red);
             title.Margin = new Thickness(1, 0, 0, 5);
             root.Children.Add(title);
@@ -1038,7 +1034,7 @@ sealed class HomeView : ITabView
             for (var d = 1; d <= DateTime.DaysInMonth(today.Year, today.Month); d++)
             {
                 var isToday = d == today.Day;
-                var cell = Cell(d.ToString(), 8.5, isToday ? FontWeights.Bold : FontWeights.Normal, isToday ? 1 : 0.8);
+                var cell = Cell(d.ToString(), 8.5, isToday ? FontWeights.SemiBold : FontWeights.Normal, isToday ? 1 : 0.8);
                 grid.Children.Add(isToday
                     ? new Border { Width = 14, Height = 14, CornerRadius = new CornerRadius(7), Background = Ui.Brush(Ui.Red), Child = cell, HorizontalAlignment = HorizontalAlignment.Center }
                     : cell);
@@ -1083,10 +1079,10 @@ sealed class HomeView : ITabView
         void Add(string title, Func<DateTime, double> fraction, Color color)
         {
             var head = new DockPanel { Margin = new Thickness(0, rows.Count > 0 ? 7 : 0, 0, 3) };
-            var percent = Ui.Label("", 9.5, FontWeights.Bold);
+            var percent = Ui.Label("", 9.5, FontWeights.SemiBold);
             DockPanel.SetDock(percent, Dock.Right);
             head.Children.Add(percent);
-            head.Children.Add(Ui.Label(title, 9.5, FontWeights.SemiBold, 0.6));
+            head.Children.Add(Ui.Label(title, 9.5, FontWeights.SemiBold, Ui.Second));
             root.Children.Add(head);
             var bar = new Bar(Ui.Brush(color), 4);
             root.Children.Add(bar);
@@ -1110,8 +1106,8 @@ sealed class HomeView : ITabView
     sealed class UptimeWidget : Widget
     {
         readonly StackPanel root = new() { VerticalAlignment = VerticalAlignment.Center };
-        readonly TextBlock value = Ui.Label("", 20, FontWeights.Bold, 1, Ui.Display);
-        readonly TextBlock since = Ui.Label("", 10, FontWeights.Normal, 0.55);
+        readonly TextBlock value = Ui.Label("", 20, FontWeights.SemiBold, 1, Ui.Display);
+        readonly TextBlock since = Ui.Label("", 10, FontWeights.Normal, Ui.Second);
 
         public override FrameworkElement Root => root;
 
@@ -1131,7 +1127,7 @@ sealed class HomeView : ITabView
         {
             var uptime = TimeSpan.FromMilliseconds(Environment.TickCount64);
             value.Text = Format(uptime);
-            since.Text = "since " + (DateTime.Now - uptime).ToString("ddd t");
+            since.Text = "since " + (DateTime.Now - uptime).ToString(uptime.TotalHours < 24 ? "t" : "dddd");
         }
 
         public static string Format(TimeSpan t)
@@ -1149,8 +1145,8 @@ sealed class HomeView : ITabView
         readonly MediaService media;
         readonly Grid root = new();
         readonly Bar progress = new(Brushes.White, 3);
-        readonly TextBlock elapsed = Ui.Label("", 9, FontWeights.Normal, 0.5);
-        readonly TextBlock remaining = Ui.Label("", 9, FontWeights.Normal, 0.5);
+        readonly TextBlock elapsed = Ui.Label("", 10, FontWeights.Normal, Ui.Second);
+        readonly TextBlock remaining = Ui.Label("", 10, FontWeights.Normal, Ui.Second);
         NowPlayer? player;
         string shownKey = "\0";
 
@@ -1166,6 +1162,9 @@ sealed class HomeView : ITabView
             var key = player is null ? "" : $"{player.Id}|{player.Title}|{player.Artist}|{player.IsPlaying}|{player.Artwork?.GetHashCode()}";
             if (key == shownKey) return;
             shownKey = key;
+            // The bar and the times are kept from one song to the next, so they have to leave the last one's layout first.
+            foreach (var kept in new FrameworkElement[] { progress, elapsed, remaining })
+                if (kept.Parent is Panel parent) parent.Children.Remove(kept);
             root.Children.Clear();
 
             if (player is null)
@@ -1177,14 +1176,14 @@ sealed class HomeView : ITabView
             var p = player;
             var stack = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             var top = new DockPanel();
-            var art = Ui.Artwork(p.Artwork, 56, 10);
+            var art = Ui.Artwork(p.Artwork, 56, 12);
             art.Margin = new Thickness(0, 0, 10, 0);
             DockPanel.SetDock(art, Dock.Left);
             top.Children.Add(art);
             var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             text.Children.Add(Ui.Label(string.IsNullOrEmpty(p.Title) ? "Unknown" : p.Title, 13, FontWeights.SemiBold));
-            text.Children.Add(Ui.Label(p.Artist, 11, FontWeights.Normal, 0.6));
-            var source = Ui.Label(p.AppName, 9.5, FontWeights.Normal, 0.4);
+            text.Children.Add(Ui.Label(p.Artist, 11, FontWeights.Normal, Ui.Second));
+            var source = Ui.Label(p.AppName, 10, FontWeights.Normal, Ui.Second);
             source.Margin = new Thickness(0, 2, 0, 0);
             var sourceRow = new StackPanel { Orientation = Orientation.Horizontal };
             sourceRow.Children.Add(source);
@@ -1202,10 +1201,7 @@ sealed class HomeView : ITabView
             stack.Children.Add(times);
             progress.Visibility = times.Visibility = p.Duration > 0 ? Visibility.Visible : Visibility.Collapsed;
 
-            var play = Ui.Round(p.IsPlaying ? Ui.Pause : Ui.Play, 34, p.TogglePlayPause, 13);
-            var controls = Buttons(MediaView.Available(Ui.Round(Ui.Previous, 28, p.Previous), p.CanPrevious), play,
-                MediaView.Available(Ui.Round(Ui.Next, 28, p.Next), p.CanNext));
-            controls.Margin = new Thickness(0, 6, 0, 0);
+            var controls = MediaView.Controls(p, 20);
             stack.Children.Add(controls);
             root.Children.Add(stack);
             Tick();
@@ -1233,9 +1229,9 @@ sealed class HomeView : ITabView
         readonly StackPanel root = new() { VerticalAlignment = VerticalAlignment.Center };
         readonly Ring ring = new(66, 6);
         readonly TextBlock bolt = Ui.Glyph(Ui.Bolt, 10, Ui.Brush(Ui.Green));
-        readonly TextBlock percent = Centered(Ui.Label("", 15, FontWeights.Bold, 1, Ui.Display));
+        readonly TextBlock percent = Centered(Ui.Label("", 15, FontWeights.SemiBold, 1, Ui.Display));
         readonly TextBlock status = Centered(Ui.Label("", 11, FontWeights.SemiBold, 0.9));
-        readonly TextBlock detail = Centered(Ui.Label("", 10, FontWeights.Normal, 0.5));
+        readonly TextBlock detail = Centered(Ui.Label("", 10, FontWeights.Normal, Ui.Second));
 
         public override FrameworkElement Root => root;
 
@@ -1257,7 +1253,7 @@ sealed class HomeView : ITabView
             if (stats.Battery is { } level)
             {
                 var low = level <= 20 && !stats.Charging;
-                ring.Set(level / 100.0, low ? Ui.Red : Ui.Green, low ? Ui.Orange : Ui.Mint);
+                ring.Set(level / 100.0, low ? Ui.Red : Ui.Green);
                 percent.Text = $"{level}%";
                 bolt.FontSize = 10;
                 bolt.Visibility = stats.Charging ? Visibility.Visible : Visibility.Collapsed;
@@ -1266,7 +1262,7 @@ sealed class HomeView : ITabView
             }
             else
             {
-                ring.Set(1, Ui.Green, Ui.Mint);
+                ring.Set(1, Ui.Green);
                 percent.Text = "";
                 bolt.Visibility = Visibility.Visible;
                 bolt.FontSize = 20;
@@ -1280,8 +1276,8 @@ sealed class HomeView : ITabView
     {
         readonly SystemStats stats;
         readonly StackPanel root = new() { VerticalAlignment = VerticalAlignment.Center };
-        readonly TextBlock cpu = Ui.Label("", 12, FontWeights.Bold, 1, Ui.Display);
-        readonly TextBlock memory = Ui.Label("", 12, FontWeights.Bold, 1, Ui.Display);
+        readonly TextBlock cpu = Ui.Label("", 12, FontWeights.SemiBold, 1, Ui.Display);
+        readonly TextBlock memory = Ui.Label("", 12, FontWeights.SemiBold, 1, Ui.Display);
         readonly Sparkline cpuGraph = new(Ui.Mint, 26);
         readonly Sparkline memoryGraph = new(Ui.Yellow, 26);
 
@@ -1319,8 +1315,8 @@ sealed class HomeView : ITabView
     {
         readonly SystemStats stats;
         readonly StackPanel root = new() { VerticalAlignment = VerticalAlignment.Center };
-        readonly TextBlock down = Ui.Label("", 14, FontWeights.Bold, 1, Ui.Display);
-        readonly TextBlock up = Ui.Label("", 14, FontWeights.Bold, 1, Ui.Display);
+        readonly TextBlock down = Ui.Label("", 14, FontWeights.SemiBold, 1, Ui.Display);
+        readonly TextBlock up = Ui.Label("", 14, FontWeights.SemiBold, 1, Ui.Display);
         readonly Sparkline graph = new(Ui.Blue, 30);
 
         public override FrameworkElement Root => root;
@@ -1336,7 +1332,7 @@ sealed class HomeView : ITabView
 
         static FrameworkElement Rate(string arrow, Color color, TextBlock value)
         {
-            var arrowText = Ui.Label(arrow, 13, FontWeights.Bold);
+            var arrowText = Ui.Label(arrow, 13, FontWeights.SemiBold);
             arrowText.Foreground = Ui.Brush(color);
             arrowText.Margin = new Thickness(0, 0, 5, 0);
             return new StackPanel { Orientation = Orientation.Horizontal, Children = { arrowText, value } };
@@ -1360,8 +1356,8 @@ sealed class HomeView : ITabView
         readonly SystemStats stats;
         readonly StackPanel root = new() { VerticalAlignment = VerticalAlignment.Center };
         readonly Ring ring = new(70, 7);
-        readonly TextBlock percent = Centered(Ui.Label("", 15, FontWeights.Bold, 1, Ui.Display));
-        readonly TextBlock free = Centered(Ui.Label("", 10, FontWeights.Medium, 0.55));
+        readonly TextBlock percent = Centered(Ui.Label("", 15, FontWeights.SemiBold, 1, Ui.Display));
+        readonly TextBlock free = Centered(Ui.Label("", 10, FontWeights.Medium, Ui.Second));
 
         public override FrameworkElement Root => root;
 
@@ -1379,7 +1375,7 @@ sealed class HomeView : ITabView
 
         public override void StatsChanged()
         {
-            ring.Set(stats.Disk, Ui.Teal, Ui.Rgb(94, 92, 230));
+            ring.Set(stats.Disk, Ui.Blue);
             percent.Text = $"{stats.Disk * 100:0}%";
             free.Text = stats.DiskText;
         }
@@ -1407,19 +1403,19 @@ sealed class HomeView : ITabView
             {
                 var (emoji, text) = WeatherService.Describe(report.Code, report.IsDay);
                 root.Children.Add(Ui.Label(emoji, 24, FontWeights.Normal, 1, Emoji));
-                root.Children.Add(Ui.Label($"{Math.Round(report.Temperature)}°", 26, FontWeights.Bold, 1, Ui.Display));
+                root.Children.Add(Ui.Label($"{Math.Round(report.Temperature)}°", 26, FontWeights.SemiBold, 1, Ui.Display));
                 root.Children.Add(Ui.Label(text, 10, FontWeights.SemiBold));
-                root.Children.Add(Ui.Label($"H {Math.Round(report.High)}°  L {Math.Round(report.Low)}°", 9.5, FontWeights.Normal, 0.55));
-                if (report.Place.Length > 0) root.Children.Add(Ui.Label(report.Place, 9, FontWeights.Normal, 0.4));
+                root.Children.Add(Ui.Label($"H {Math.Round(report.High)}°  L {Math.Round(report.Low)}°", 9.5, FontWeights.Normal, Ui.Second));
+                if (report.Place.Length > 0) root.Children.Add(Ui.Label(report.Place, 9, FontWeights.Normal, Ui.Second));
             }
             else if (WeatherService.Failed)
             {
-                root.Children.Add(Centered(Ui.Label("Weather unavailable", 10, FontWeights.SemiBold, 0.6)));
+                root.Children.Add(Centered(Ui.Label("Weather unavailable", 10, FontWeights.SemiBold, Ui.Second)));
                 var retry = Link("Try again", () => WeatherService.Refresh(force: true));
                 retry.Margin = new Thickness(0, 6, 0, 0);
                 root.Children.Add(retry);
             }
-            else root.Children.Add(Centered(Ui.Label("Loading…", 10, FontWeights.Normal, 0.5)));
+            else root.Children.Add(Centered(Ui.Label("Loading…", 10, FontWeights.Normal, Ui.Second)));
         }
     }
 
@@ -1430,7 +1426,7 @@ sealed class HomeView : ITabView
         static readonly int[] Presets = { 1, 5, 10, 25 };
         readonly Grid root = new();
         readonly Ring ring = new(64, 6);
-        readonly TextBlock time = Centered(Ui.Label("", 14, FontWeights.Bold, 1, Ui.Display));
+        readonly TextBlock time = Centered(Ui.Label("", 14, FontWeights.SemiBold, 1, Ui.Display));
         (bool active, bool running) drawn = (true, true);
 
         public override FrameworkElement Root => root;
@@ -1473,7 +1469,7 @@ sealed class HomeView : ITabView
                         {
                             Height = 30, Margin = new Thickness(3), CornerRadius = new CornerRadius(9), Cursor = Cursors.Hand,
                             Background = Ui.Brush(Ui.Rgb(255, 159, 10, 46)),
-                            Child = Centered(Ui.Label($"{minutes}m", 12, FontWeights.Bold, 1, Ui.Display)),
+                            Child = Centered(Ui.Label($"{minutes}m", 12, FontWeights.SemiBold, 1, Ui.Display)),
                         };
                         ((TextBlock)chip.Child).Foreground = Ui.Brush(Ui.Orange);
                         ((TextBlock)chip.Child).VerticalAlignment = VerticalAlignment.Center;
@@ -1482,7 +1478,7 @@ sealed class HomeView : ITabView
                         grid.Children.Add(chip);
                     }
                     var stack = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { grid } };
-                    var caption = Centered(Ui.Label("Pick a time", 9.5, FontWeights.Normal, 0.45));
+                    var caption = Centered(Ui.Label("Pick a time", 9.5, FontWeights.Normal, Ui.Second));
                     caption.Margin = new Thickness(0, 6, 0, 0);
                     stack.Children.Add(caption);
                     root.Children.Add(stack);
@@ -1491,7 +1487,7 @@ sealed class HomeView : ITabView
             if (!timer.Active) return;
             var left = timer.Remaining;
             time.Text = Countdown.Format(left);
-            ring.Set(timer.Total.TotalSeconds > 0 ? left.TotalSeconds / timer.Total.TotalSeconds : 0, Ui.Orange, Ui.Yellow);
+            ring.Set(timer.Total.TotalSeconds > 0 ? left.TotalSeconds / timer.Total.TotalSeconds : 0, Ui.Orange);
         }
     }
 
@@ -1499,8 +1495,8 @@ sealed class HomeView : ITabView
     {
         readonly StackPanel root = new() { VerticalAlignment = VerticalAlignment.Center };
         readonly Ring ring = new(58, 6);
-        readonly TextBlock time = Centered(Ui.Label("", 13, FontWeights.Bold, 1, Ui.Display));
-        readonly TextBlock phase = Ui.Label("", 10, FontWeights.Bold);
+        readonly TextBlock time = Centered(Ui.Label("", 13, FontWeights.SemiBold, 1, Ui.Display));
+        readonly TextBlock phase = Ui.Label("", 10, FontWeights.SemiBold);
         readonly Ellipse[] dots = new Ellipse[4];
         readonly Border toggle;
 
@@ -1533,10 +1529,10 @@ sealed class HomeView : ITabView
         {
             var session = FocusSession.Shared;
             var clock = session.Clock;
-            var (a, b) = session.Resting ? (Ui.Green, Ui.Mint) : (Ui.Red, Ui.Orange);
+            var a = session.Resting ? Ui.Green : Ui.Red;
             var left = clock.Active ? clock.Remaining : session.Resting ? FocusSession.RestLength : FocusSession.FocusLength;
             time.Text = Countdown.Format(left);
-            ring.Set(clock.Active && clock.Total.TotalSeconds > 0 ? left.TotalSeconds / clock.Total.TotalSeconds : 1, a, b);
+            ring.Set(clock.Active && clock.Total.TotalSeconds > 0 ? left.TotalSeconds / clock.Total.TotalSeconds : 1, a);
             phase.Text = session.Resting ? "Break" : "Focus";
             phase.Foreground = Ui.Brush(a);
             for (var i = 0; i < 4; i++) dots[i].Fill = i < session.Completed % 4 ? Ui.Brush(a) : Ui.White(0.2);
@@ -1644,14 +1640,14 @@ sealed class HomeView : ITabView
             entry = clipboard.Entries.FirstOrDefault();
             if (entry is null)
             {
-                var empty = Centered(Ui.Label("Nothing copied yet", 11, FontWeights.Normal, 0.5));
+                var empty = Centered(Ui.Label("Nothing yet", 11, FontWeights.Normal, Ui.Second));
                 empty.VerticalAlignment = VerticalAlignment.Center;
                 root.Child = empty;
                 return;
             }
 
             var stack = new DockPanel();
-            var when = Ui.Label(Ago(entry.Date), 9.5, FontWeights.Normal, 0.45);
+            var when = Ui.Label(Ago(entry.Date), 9.5, FontWeights.Normal, Ui.Second);
             when.Margin = new Thickness(0, 6, 0, 0);
             DockPanel.SetDock(when, Dock.Bottom);
             stack.Children.Add(when);
@@ -1751,7 +1747,7 @@ sealed class HomeView : ITabView
             if (tray.Items.Count == 0)
             {
                 stack.Children.Add(Ui.Glyph(Ui.Download, 24, Ui.White(0.6)));
-                var hint = Centered(Ui.Label("Drop files here", 10, FontWeights.SemiBold, 0.6));
+                var hint = Centered(Ui.Label("Drop files here", 10, FontWeights.SemiBold, Ui.Second));
                 hint.Margin = new Thickness(0, 6, 0, 0);
                 stack.Children.Add(hint);
             }
@@ -1768,7 +1764,7 @@ sealed class HomeView : ITabView
                     icons.Children.Add(shown);
                 }
                 stack.Children.Add(icons);
-                var count = Centered(Ui.Label($"{tray.Items.Count} file{(tray.Items.Count == 1 ? "" : "s")}", 12, FontWeights.Bold));
+                var count = Centered(Ui.Label($"{tray.Items.Count} file{(tray.Items.Count == 1 ? "" : "s")}", 12, FontWeights.SemiBold));
                 count.Margin = new Thickness(0, 6, 0, 2);
                 stack.Children.Add(count);
                 stack.Children.Add(Link("Open tray", openTray));
@@ -1843,7 +1839,7 @@ sealed class HomeView : ITabView
         readonly StackPanel root = new() { VerticalAlignment = VerticalAlignment.Center };
         readonly Border button = new() { Width = 56, Height = 56, CornerRadius = new CornerRadius(28), Cursor = Cursors.Hand, HorizontalAlignment = HorizontalAlignment.Center };
         readonly TextBlock status = Centered(Ui.Label("", 10, FontWeights.SemiBold));
-        readonly TextBlock since = Centered(Ui.Label("", 9.5, FontWeights.Normal, 0.5));
+        readonly TextBlock since = Centered(Ui.Label("", 9.5, FontWeights.Normal, Ui.Second));
 
         public override FrameworkElement Root => root;
 
@@ -1860,7 +1856,6 @@ sealed class HomeView : ITabView
         {
             var on = KeepAwake.Since is not null;
             button.Background = on ? Ui.Brush(Ui.Yellow) : Ui.White(0.1);
-            button.Effect = on ? Ui.Glow(Ui.Yellow, 14, 0.5) : null;
             button.Child = Ui.Glyph(Ui.Brightness, 22, on ? Brushes.Black : Ui.White(0.8));
             status.Text = on ? "Staying awake" : "Sleeps as usual";
             Tick();
@@ -1880,10 +1875,10 @@ sealed class HomeView : ITabView
             { "New Moon", "Waxing Crescent", "First Quarter", "Waxing Gibbous", "Full Moon", "Waning Gibbous", "Last Quarter", "Waning Crescent" };
 
         readonly StackPanel root = new() { VerticalAlignment = VerticalAlignment.Center };
-        readonly Path lit = new() { Fill = Ui.Brush(Ui.Rgb(236, 236, 240)), Effect = Ui.Glow(Colors.White, 12, 0.35) };
+        readonly Path lit = new() { Fill = Ui.Brush(Ui.Rgb(236, 236, 240)) };
         readonly TextBlock name = Centered(Ui.Label("", 11, FontWeights.SemiBold));
-        readonly TextBlock percent = Centered(Ui.Label("", 10, FontWeights.Normal, 0.55));
-        readonly TextBlock next = Centered(Ui.Label("", 9, FontWeights.Normal, 0.4));
+        readonly TextBlock percent = Centered(Ui.Label("", 10, FontWeights.Normal, Ui.Second));
+        readonly TextBlock next = Centered(Ui.Label("", 10, FontWeights.Normal, Ui.Second));
         DateTime drawn;
 
         public override FrameworkElement Root => root;
@@ -1962,11 +1957,11 @@ sealed class HomeView : ITabView
             var die = new Border
             {
                 Width = 60, Height = 60, CornerRadius = new CornerRadius(14), Background = Brushes.White, Child = grid, Cursor = Cursors.Hand,
-                HorizontalAlignment = HorizontalAlignment.Center, RenderTransform = spin, Effect = Ui.Glow(Colors.White, 12, 0.25),
+                HorizontalAlignment = HorizontalAlignment.Center, RenderTransform = spin,
             };
             die.MouseLeftButtonUp += (_, e) => { e.Handled = true; Roll(); };
             root.Children.Add(die);
-            var hint = Centered(Ui.Label("Click to roll", 9.5, FontWeights.Normal, 0.45));
+            var hint = Centered(Ui.Label("Click to roll", 9.5, FontWeights.Normal, Ui.Second));
             hint.Margin = new Thickness(0, 10, 0, 0);
             root.Children.Add(hint);
             Show(random.Next(1, 7));
@@ -2005,7 +2000,7 @@ sealed class HomeView : ITabView
                     Height = 38, CornerRadius = new CornerRadius(10), Background = Ui.Brush(Hex(latest)), Cursor = Cursors.Hand,
                     BorderBrush = Ui.White(0.2), BorderThickness = new Thickness(1), ToolTip = "Copy " + latest,
                 };
-                var label = Centered(Ui.Label(latest, 10, FontWeights.Bold, 1, Ui.Mono));
+                var label = Centered(Ui.Label(latest, 10, FontWeights.SemiBold, 1, Ui.Mono));
                 label.VerticalAlignment = VerticalAlignment.Center;
                 label.Effect = new DropShadowEffect { BlurRadius = 3, ShadowDepth = 0, Opacity = 0.8 };
                 swatch.Child = label;
@@ -2022,7 +2017,7 @@ sealed class HomeView : ITabView
             }
             else
             {
-                var hint = Ui.Label("Pick any colour on screen and its hex code is copied.", 10, FontWeights.Normal, 0.5);
+                var hint = Ui.Label("Pick any colour on screen and its hex code is copied.", 10, FontWeights.Normal, Ui.Second);
                 hint.TextWrapping = TextWrapping.Wrap;
                 root.Children.Add(hint);
             }
@@ -2065,7 +2060,7 @@ sealed class HomeView : ITabView
     sealed class CounterWidget : Widget
     {
         readonly StackPanel root = new() { VerticalAlignment = VerticalAlignment.Center };
-        readonly TextBlock number = Centered(Ui.Label("", 38, FontWeights.Bold, 1, Ui.Display));
+        readonly TextBlock number = Centered(Ui.Label("", 38, FontWeights.SemiBold, 1, Ui.Display));
         readonly TextBlock reset;
 
         public override FrameworkElement Root => root;

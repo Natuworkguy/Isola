@@ -333,9 +333,9 @@ sealed class SettingsWindow : Window
         Section("Where",
             Row("Style", Picker(new[] { "Floating capsule", "Attached to the top edge" }, (int)s.Style, i => s.Style = (IslandStyle)i)));
         Section("Look",
-            Row("Material", Picker(new[] { "Dynamic Glass", "Solid black" }, (int)s.Material, i => s.Material = (IslandMaterial)i)),
+            Row("Material", Picker(new[] { "Black", "Dynamic Glass" }, s.Material == IslandMaterial.Glass ? 1 : 0, i => s.Material = i == 1 ? IslandMaterial.Glass : IslandMaterial.Solid)),
             Row("Tint with album artwork", Switch(s.TintFromArtwork, v => s.TintFromArtwork = v)),
-            Caption("Both materials work in either style: glass or solid black, floating below the top edge or attached to it."));
+            Caption("Both materials work in either style, floating below the top edge or attached to it."));
         Section("Idle",
             Row("When idle", Picker(new[] { "Show a small pill", "Hide until the pointer arrives" }, s.HideWhenIdle ? 1 : 0, i => s.HideWhenIdle = i == 1)),
             SliderRow("Idle width", s.IdleWidth, 80, 260, 1, v => s.IdleWidth = v, v => $"{v:0} px"),

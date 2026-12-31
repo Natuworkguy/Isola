@@ -29,6 +29,42 @@ struct IslandBanner: Identifiable, Equatable {
     var fromTool = false
 
     static func == (lhs: IslandBanner, rhs: IslandBanner) -> Bool { lhs.id == rhs.id }
+
+    /// News that fits in a few words, with nothing to press, stays as low as the closed island, which only widens for
+    /// it: "Charging" on the left, "82%" on the right. This is the room each side's words take, or nil for a banner
+    /// that needs the island to grow down.
+    var status: (left: CGFloat, right: CGFloat)? {
+        guard action == nil, secondAction == nil, !ringing, !controller else { return nil }
+        let left = Self.width(title, 13, .semibold), right = Self.width(subtitle, 13, .semibold)
+        return left <= 170 && right <= 130 ? (left, right) : nil
+    }
+
+    /// How wide the island grows for one that needs it: as wide as its words and buttons, within reason.
+    var width: CGFloat {
+        let words = max(Self.width(title, 14, .semibold), Self.width(subtitle, 12, .regular))
+        let buttons: CGFloat = ringing ? [action, secondAction].compactMap { $0 }.reduce(0) { sum, _ in sum + 44 }
+            : [action, secondAction].compactMap { $0 }.reduce(0) { $0 + Self.width($1.title, 12, .semibold) + 32 }
+        let margins = AppState.cardMargin * 2 + AppState.cardIcon + 12
+        return min(max(margins + words + 8 + (buttons > 0 ? buttons + 12 : 0), 280), 460)
+    }
+
+    private static func width(_ text: String, _ size: CGFloat, _ weight: NSFont.Weight) -> CGFloat {
+        guard !text.isEmpty else { return 0 }
+        return ceil((text as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: size, weight: weight)]).width)
+    }
+}
+
+/// Something going on that the closed island can show: what plays, or a Live Activity.
+enum LiveItem: Equatable, Identifiable {
+    case media
+    case activity(LiveActivity)
+
+    var id: String {
+        switch self {
+        case .media: return "isola.media"
+        case .activity(let activity): return activity.id
+        }
+    }
 }
 
 /// A Live Activity that stays in the island while it runs: a timer counting down, a call, an app's progress. The
@@ -113,12 +149,24 @@ enum IslandTab: String, CaseIterable, Identifiable {
 
 final class AppState: ObservableObject {
     static let shared = AppState()
-    static let expandedSize = CGSize(width: 640, height: 290)
-    static let earWidth: CGFloat = 50
-    /// Each ear's width while volume or brightness shows beside the notch: icon on the left, bar and number right.
-    static let hudEarWidth: CGFloat = 104
+    static let earWidth: CGFloat = 46
+    /// The cover in the closed island's ear.
+    static let earArt: CGFloat = 20
+    /// Each ear's width while volume or brightness shows beside the notch: icon on the left, bar on the right.
+    static let hudEarWidth: CGFloat = 88
+    /// The open island: its corners, and the margin inside it. Cards in it round their corners by the difference, so
+    /// the two run side by side.
+    static let openRadius: CGFloat = 40
+    static let openMargin: CGFloat = 20
+    static let innerRadius: CGFloat = 20
+    /// A banner or a card: a round icon as far from the end as from the top and bottom.
+    static let cardRadius: CGFloat = 32
+    static let cardMargin: CGFloat = 14
+    static let cardIcon: CGFloat = 36
     /// Room for a banner's content: below the notch on notched screens, the whole banner everywhere else.
-    static let bannerContentHeight: CGFloat = 56
+    static let bannerContentHeight: CGFloat = 64
+    /// Between the island and the bubble beside it.
+    static let bubbleGap: CGFloat = 6
 
     @Published var isExpanded = false
     @Published var isPinned = false
@@ -137,6 +185,22 @@ final class AppState: ObservableObject {
     @Published var hiddenWhenIdle = false
     /// Goes up by one each time the closed island shrinks or goes away, so it can melt back into the notch.
     @Published var meltTrigger = 0
+    /// The closed island's last change of size made it smaller.
+    @Published var shrinking = false
+    /// The pointer is at the closed island, which swells to meet it.
+    @Published var near = false
+    /// How far fingers have pulled the island: down towards open, or up towards closed, before it goes.
+    @Published var pull: CGFloat = 0
+    /// How far a sideways swipe has pushed the music along.
+    @Published var nudge: CGFloat = 0
+    /// Something is playing, or stopped only a moment ago: a pause between songs never takes the music away.
+    @Published var mediaShown = false
+    /// The cover is on its way between the ear and the player.
+    @Published var artFlying = false
+    /// Where the player's cover is in the open island, or nil with no player in sight.
+    var artPlace: CGRect?
+    /// The card showing was asked for by a click, so the pointer resting on it doesn't open the island over it.
+    var peekIsByHand = false
     @Published var hasLiveActivity = false
     @Published var enabledTabs: [IslandTab] = IslandTab.allCases
     @Published var useGlass = true
@@ -170,18 +234,24 @@ final class AppState: ObservableObject {
     let systemActivities = SystemActivities()
     let mediaKeys = MediaKeys()
     let basket = Basket()
+    /// Fits the island to what it shows. Called along with each change, so the shape and what is in it set off together.
+    var fit: (() -> Void)?
     private var hudDismiss: DispatchWorkItem?
     private var peekDismiss: DispatchWorkItem?
 
-    var currentSize: CGSize { isExpanded ? Self.expandedSize : collapsedSize }
+    var currentSize: CGSize { isExpanded ? expandedSize : collapsedSize }
+
+    /// The open island: the space at its top (more under a camera notch), the tabs, and what they show.
+    var expandedSize: CGSize { CGSize(width: 640, height: contentTopInset + 254) }
+    static let largestOpen = CGSize(width: 640, height: 310)
 
     /// How far the island's shadow can reach past its edges (blur radius twice, plus offset). The panel keeps this
     /// much room around the open island, or the window edge would cut the shadow off into a visible rectangle.
     static let maxShadowReach: CGFloat = 48
 
     static func shadow(expanded: Bool, floating: Bool) -> (opacity: Double, radius: CGFloat, y: CGFloat) {
-        if expanded { return (0.4, 18, 10) }
-        return floating ? (0.22, 5, 2) : (0, 0, 0)
+        if expanded { return (0.32, 20, 10) }
+        return floating ? (0.18, 5, 2) : (0, 0, 0)
     }
 
     /// Live Activities that belong to a tool, so they show even with the island turned off.
@@ -201,7 +271,10 @@ final class AppState: ObservableObject {
         // With the island off, only a tool's banner shows, or one that rings (a timer you set has to be stoppable).
         guard IslandFeature.on || banner.fromTool || banner.ringing else { return }
         if let old = self.banner, old.id != banner.id { old.onDismiss?() }
-        withAnimation(.spring(response: 0.5, dampingFraction: 0.8)) { self.banner = banner }
+        self.banner = banner
+        fit?()
+        // Said aloud with VoiceOver on, since nothing takes the focus.
+        AccessibilityNotification.Announcement([banner.title, banner.subtitle].filter { !$0.isEmpty }.joined(separator: ", ")).post()
         if UserDefaults.standard.bool(forKey: Prefs.haptics) {
             NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
         }
@@ -214,14 +287,12 @@ final class AppState: ObservableObject {
     /// Shows volume or brightness in the ears; each new change keeps it up a little longer.
     func showHUD(_ hud: IslandHUD) {
         guard IslandFeature.on else { return }
-        if self.hud == nil {
-            withAnimation(.spring(response: 0.4, dampingFraction: 0.82)) { self.hud = hud }
-        } else {
-            self.hud = hud
-        }
+        self.hud = hud
+        fit?()
         hudDismiss?.cancel()
         let work = DispatchWorkItem { [weak self] in
-            withAnimation(.spring(response: 0.45, dampingFraction: 0.85)) { self?.hud = nil }
+            self?.hud = nil
+            self?.fit?()
         }
         hudDismiss = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.6, execute: work)
@@ -229,7 +300,8 @@ final class AppState: ObservableObject {
 
     func dismissBanner() {
         banner?.onDismiss?()
-        withAnimation(.spring(response: 0.5, dampingFraction: 0.85)) { banner = nil }
+        banner = nil
+        fit?()
     }
 
     // MARK: Live Activities
@@ -240,7 +312,35 @@ final class AppState: ObservableObject {
         for activity in activities where Self.shows(activity: activity.id)
             && activity.priority > (best?.priority ?? Int.min) { best = activity }
         guard let best else { return nil }
-        return IslandFeature.on && nowPlaying.isPlaying && best.priority <= 1 ? nil : best
+        return IslandFeature.on && mediaShown && best.priority <= 1 ? nil : best
+    }
+
+    /// The closed island's own ends show what plays, rather than an activity.
+    var earShowsMedia: Bool { mediaShown && compactActivity == nil }
+
+    /// The next thing going on, beside the island: what plays while an activity has the island, or the activity that
+    /// comes after.
+    var bubble: LiveItem? {
+        guard IslandFeature.on, !hiddenWhenIdle else { return nil }
+        let first = compactActivity
+        if first != nil, mediaShown { return .media }
+        guard first != nil || mediaShown else { return nil }
+        let rest = activities.filter { $0.id != first?.id }
+        return rest.max { $0.priority < $1.priority }.map { .activity($0) }
+    }
+
+    var bubbleDiameter: CGFloat { max(min(collapsedSize.height - (isFloating ? 0 : 5), 36), 18) }
+
+    /// A click on it: the player for what plays, an activity's card for an activity.
+    func openBubble() {
+        switch bubble {
+        case .media:
+            if enabledTabs.contains(.media) { tab = .media }
+            guard !ActivitiesOnly.on else { return }
+            isExpanded = true
+        case .activity(let activity): peekByHand(activity.id)
+        case nil: break
+        }
     }
 
     var peekedActivity: LiveActivity? {
@@ -250,12 +350,13 @@ final class AppState: ObservableObject {
 
     /// Starts an activity, or updates the one with the same id in place.
     func setActivity(_ activity: LiveActivity, peek: Bool = false) {
-        withAnimation(.spring(response: 0.45, dampingFraction: 0.82)) {
+        withAnimation(Motion.settle) {
             if let index = activities.firstIndex(where: { $0.id == activity.id }) {
                 activities[index] = activity
             } else {
                 activities.insert(activity, at: 0)
             }
+            fit?()
         }
         if peek { peekActivity(activity.id) }
     }
@@ -265,28 +366,39 @@ final class AppState: ObservableObject {
     }
 
     func endActivity(_ id: String) {
-        withAnimation(.spring(response: 0.45, dampingFraction: 0.85)) {
+        withAnimation(Motion.close) {
             activities.removeAll { $0.id == id }
             if peekID == id { peekID = nil }
+            fit?()
         }
     }
 
     /// Grows the activity into its card for a few seconds.
     func peekActivity(_ id: String, for seconds: TimeInterval = 5) {
         guard activities.contains(where: { $0.id == id }), Self.shows(activity: id) else { return }
-        withAnimation(.spring(response: 0.5, dampingFraction: 0.8)) { peekID = id }
+        if peekID != id { peekIsByHand = false }
+        peekID = id
+        fit?()
         peekDismiss?.cancel()
         let work = DispatchWorkItem { [weak self] in
             guard self?.peekID == id else { return }
-            withAnimation(.spring(response: 0.5, dampingFraction: 0.85)) { self?.peekID = nil }
+            self?.peekID = nil
+            self?.fit?()
         }
         peekDismiss = work
         DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: work)
     }
 
+    /// The card a click asked for, up for longer.
+    func peekByHand(_ id: String) {
+        peekActivity(id, for: 8)
+        peekIsByHand = peekID == id
+    }
+
     func dismissPeek() {
         peekDismiss?.cancel()
-        withAnimation(.spring(response: 0.5, dampingFraction: 0.85)) { peekID = nil }
+        peekID = nil
+        fit?()
     }
 
     /// Whether a Live Activity already shows the microphone in use, so Isola's own dot and banner stay away.
@@ -299,8 +411,9 @@ final class AppState: ObservableObject {
 
     func setPrivacy(_ indicator: PrivacyIndicator, _ on: Bool) {
         guard privacy.contains(indicator) != on else { return }
-        withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) {
+        withAnimation(Motion.settle) {
             if on { privacy.insert(indicator) } else { privacy.remove(indicator) }
+            fit?()
         }
     }
 }

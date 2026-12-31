@@ -25,7 +25,9 @@ public enum IslandTab { Home, Media, Tray, Clipboard, System, Tools }
 sealed class IslandWindow : Window
 {
     const double Pad = 40;
-    public static readonly Size OpenSize = new(640, 290);
+    public static readonly Size OpenSize = new(640, 286);
+    /// <summary>The open island's corners, and the margin inside it, so the cards' corners follow the island's.</summary>
+    const double OpenRadius = 40, OpenMargin = 20, CardRadius = 32, BubbleGap = 6;
 
     readonly MediaService media;
     readonly FileTray tray;
@@ -51,6 +53,18 @@ sealed class IslandWindow : Window
     GlassBackdrop? backdrop;
     readonly Grid glow = new() { IsHitTestVisible = false };
     readonly Path rim = new() { StrokeThickness = 1, IsHitTestVisible = false };
+    readonly Brush glassRim = new LinearGradientBrush(new GradientStopCollection
+    {
+        // Light catching the edge from the top left, and a fainter reflection of it at the bottom right.
+        new(Ui.Rgb(255, 255, 255, 170), 0), new(Ui.Rgb(255, 255, 255, 34), 0.3),
+        new(Ui.Rgb(255, 255, 255, 14), 0.65), new(Ui.Rgb(255, 255, 255, 96), 1),
+    }, new Point(0, 0), new Point(1, 1));
+    // The line that tells a black island from a dark window behind it.
+    readonly Brush keyLine = Ui.White(SystemParameters.HighContrast ? 0.55 : 0.14);
+    readonly Path shoulders = new() { Fill = Brushes.Black, IsHitTestVisible = false };
+    readonly BubbleView bubble = new();
+    readonly TranslateTransform bubbleSlide = new();
+    readonly ScaleTransform bubbleScale = new(0.4, 0.4);
     readonly CollapsedView collapsed = new();
     readonly HudView hudView = new();
     readonly BannerView bannerView = new();
@@ -59,7 +73,6 @@ sealed class IslandWindow : Window
     readonly PrivacyDotsView privacyDots = new();
     readonly Canvas stage = new() { ClipToBounds = false };
     readonly Grid expanded = new() { Width = OpenSize.Width, Height = OpenSize.Height };
-    readonly ScaleTransform expandedScale = new(0.96, 0.96);
     readonly TabBar tabBar = new();
     readonly Grid content = new();
     readonly Border pinButton;
@@ -97,13 +110,29 @@ sealed class IslandWindow : Window
 
     // The shape, sprung: width, height, top, top radius, bottom radius; and the glass amount.
     readonly Spring w = new(150), h = new(30), top = new(8), rt = new(15), rb = new(15), glassAmount = new(0);
+    // How it moves now: growing overshoots a little, shrinking is quicker and hardly does.
+    double response = 0.45, damping = 0.8;
+    /// <summary>The closed size without the swell under the pointer, to tell shrinking from the pointer leaving.</summary>
+    Size rest = new(150, 30);
+    // The bubble: how far it has come out of the island's side, 0 to 1.
+    readonly Spring split = new(0);
+    bool bubbleShown;
+    readonly DispatcherTimer bubbleTimer = new() { Interval = TimeSpan.FromSeconds(1) };
+    // The cover on its way from the closed island to the player, 0 to 1, and where it lands.
+    readonly Border flyer = new() { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Visibility = Visibility.Collapsed, IsHitTestVisible = false };
+    readonly Spring flight = new(0);
+    FrameworkElement? landing;
+    Rect landingPlace;
+    /// <summary>Paused music stays a moment before the island lets go of it, so a pause between songs doesn't close it.</summary>
+    readonly DispatcherTimer lingerTimer = new() { Interval = TimeSpan.FromSeconds(3) };
+    bool mediaShown;
     TimeSpan lastFrame;
     bool animating;
 
-    // The melt, as on the Mac: shrinking or going away, the island sags, a drop hangs from its middle, and it all draws
-    // back up into the top edge. MELT CLOCK and HIDE CLOCK are seconds into each, or -1 when not running; GONE is how
+    // The melt, as on the Mac: shrinking or going away, the island's middle hangs for a moment, as if it were wet, and the
+    // rest draws it back up into the top edge. MELT CLOCK and HIDE CLOCK are seconds into each, or -1 when not running; GONE is how
     // far the island has drawn up out of sight, 0 to 1.
-    const double MeltLength = 0.74;
+    const double MeltLength = 0.64;
     static readonly KeySpline DrawUp = Frozen(new KeySpline(0.55, 0, 0.75, 0.3));
     readonly ScaleTransform meltScale = new();
     readonly TranslateTransform slide = new();
@@ -153,7 +182,6 @@ sealed class IslandWindow : Window
         PaintGlass(backdrop.Available);
         tintTimer.Tick += (_, _) => UpdateTint();
         if (backdrop.Available) tintTimer.Start();
-        glow.Effect = new BlurEffect { Radius = 28 };
         island.Children.Add(solid);
         island.Children.Add(glass);
         island.Children.Add(glow);
@@ -165,17 +193,19 @@ sealed class IslandWindow : Window
         island.Children.Add(cardView);
         island.Children.Add(stage);
         stage.Children.Add(expanded);
-        expanded.RenderTransformOrigin = new Point(0.5, 0);
-        expanded.RenderTransform = expandedScale;
+        island.Children.Add(flyer);
+        bubble.RenderTransformOrigin = new Point(0.5, 0.5);
+        bubble.RenderTransform = new TransformGroup { Children = { bubbleScale, bubbleSlide } };
+        bubble.Opacity = 0;
+        bubble.IsHitTestVisible = false;
+        Ui.Hover(bubble, Brushes.Black, Ui.Brush(Ui.Rgb(28, 28, 30)));
+        bubble.MouseLeftButtonUp += (_, e) => { e.Handled = true; OpenBubble(); };
+        bubbleTimer.Tick += (_, _) => bubble.Tick();
+        canvas.Children.Add(bubble);
+        canvas.Children.Add(shoulders);
         canvas.Children.Add(island);
         canvas.Children.Add(drop);
         canvas.RenderTransform = new TransformGroup { Children = { meltScale, slide } };
-        // Light catching the edge from the top left, and a fainter reflection of it at the bottom right.
-        rim.Stroke = new LinearGradientBrush(new GradientStopCollection
-        {
-            new(Ui.Rgb(255, 255, 255, 170), 0), new(Ui.Rgb(255, 255, 255, 34), 0.3),
-            new(Ui.Rgb(255, 255, 255, 14), 0.65), new(Ui.Rgb(255, 255, 255, 96), 1),
-        }, new Point(0, 0), new Point(1, 1));
         canvas.Children.Add(rim);
         Content = canvas;
 
@@ -183,36 +213,38 @@ sealed class IslandWindow : Window
 
         // The open island: tab bar with pin and settings (and on Home, the pencil), then the current tab.
         expanded.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        expanded.RowDefinitions.Add(new RowDefinition { Height = new GridLength(33) });
+        expanded.RowDefinitions.Add(new RowDefinition { Height = new GridLength(32) });
         expanded.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         var header = new Grid();
         Grid.SetRow(header, 1);
         tabBar.HorizontalAlignment = HorizontalAlignment.Center;
         tabBar.Selected += t => SelectTab(t, true);
         header.Children.Add(tabBar);
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 0, 22, 0), VerticalAlignment = VerticalAlignment.Center };
-        pinButton = Ui.Round(Ui.Pin, 26, TogglePin);
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 0, OpenMargin, 0), VerticalAlignment = VerticalAlignment.Center };
+        pinButton = Ui.Round(Ui.Pin, 28, TogglePin, 12);
+        pinButton.ToolTip = "Keep it open";
         buttons.Children.Add(pinButton);
-        var gear = Ui.Round(Ui.Gear, 26, () => Hub.OpenSettings());
-        gear.Margin = new Thickness(6, 0, 0, 0);
+        var gear = Ui.Round(Ui.Gear, 28, () => Hub.OpenSettings(), 12);
+        gear.ToolTip = "Settings";
+        gear.Margin = new Thickness(8, 0, 0, 0);
         buttons.Children.Add(gear);
         header.Children.Add(buttons);
-        editButton = Ui.Round(Ui.Edit, 26, () => homeView.ToggleEditing());
+        editButton = Ui.Round(Ui.Edit, 28, () => homeView.ToggleEditing(), 12);
         editButton.HorizontalAlignment = HorizontalAlignment.Left;
         editButton.VerticalAlignment = VerticalAlignment.Center;
-        editButton.Margin = new Thickness(22, 0, 0, 0);
+        editButton.Margin = new Thickness(OpenMargin, 0, 0, 0);
         editButton.ToolTip = "Arrange widgets";
         header.Children.Add(editButton);
         expanded.Children.Add(header);
         Grid.SetRow(content, 2);
-        content.Margin = new Thickness(30, 12, 30, 24);
+        content.Margin = new Thickness(OpenMargin, 12, OpenMargin, OpenMargin);
         expanded.Children.Add(content);
 
         clipboardView = new ClipboardView(clipboard, SetKeyboard);
         homeView.EditingChanged += editing =>
         {
-            editButton.Child = Ui.Glyph(Ui.Edit, 11, editing ? Brushes.Black : Ui.White(0.8));
-            editButton.Background = editing ? Brushes.White : Ui.White(0.1);
+            editButton.Child = Ui.Glyph(editing ? Ui.Check : Ui.Edit, 12, editing ? Brushes.Black : Ui.White(0.8));
+            editButton.Background = editing ? Brushes.White : Ui.Fill;
             editButton.ToolTip = editing ? "Done" : "Arrange widgets";
             if (!editing && open && !pinned && !island.IsMouseOver) leaveTimer.Start();
         };
@@ -245,7 +277,7 @@ sealed class IslandWindow : Window
             if (open) return;
             if (banner is not null) DismissBanner();
             else if (Activities.PeekId is not null) Activities.DismissPeek();
-            else if (Activities.Compact(media.Primary?.IsPlaying == true) is { Steps.Count: > 0 } activity) Activities.Peek(activity.Id, 8);
+            else if (Activities.Compact(mediaShown) is { Steps.Count: > 0 } activity) Activities.Peek(activity.Id, 8);
             else if (Settings.Current.IslandOn && (Settings.Current.OpenWith == OpenWith.Click || Settings.Current.ClickOpens)) Expand();
         };
         // Vertical swipes on a touchpad arrive as the mouse wheel. Inside the open island they only count on its top
@@ -269,7 +301,8 @@ sealed class IslandWindow : Window
         nearTimer.Start();
         wheel.Turned += WheelTurned;
 
-        media.Changed += Refresh;
+        lingerTimer.Tick += (_, _) => { lingerTimer.Stop(); mediaShown = false; Refresh(); };
+        media.Changed += () => { MediaChanged(); Refresh(); };
         Activities.Changed += Refresh;
         Settings.Changed += ApplySettings;
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged += (_, _) => Dispatcher.BeginInvoke(Place);
@@ -319,6 +352,11 @@ sealed class IslandWindow : Window
     /// At launch the island waits above the top edge of the screen, then slides down into place.
     void SlideIn()
     {
+        if (Ui.Still)
+        {
+            arrived = true;
+            return;
+        }
         slide.Y = -(h.Value + top.Value + Pad);
         var down = new DoubleAnimation(0, TimeSpan.FromMilliseconds(650))
         {
@@ -505,7 +543,7 @@ sealed class IslandWindow : Window
     {
         heldOpen = false;
         leaveTimer.Stop();
-        if (Settings.Current.HideWhenIdle) Refresh();
+        Refresh();
         if (open || banner is not null || Settings.Current.OpenWith != OpenWith.Hover || !Settings.Current.IslandOn) return;
         hoverTimer.Interval = TimeSpan.FromSeconds(Math.Clamp(Settings.Current.HoverDelay, 0, 2));
         hoverTimer.Start();
@@ -545,10 +583,16 @@ sealed class IslandWindow : Window
             corner.X - margin * scale.M11, top,
             (island.ActualWidth + margin * 2) * scale.M11, bottom - top
         ).Contains(new Point(cursor.X, cursor.Y));
+        // The bubble is a button of its own: pointing at it doesn't open the island.
+        near &= !bubble.IsMouseOver;
         if (near == pointerNear) return;
         pointerNear = near;
         if (near) PointerEntered();
-        else hoverTimer.Stop();
+        else
+        {
+            hoverTimer.Stop();
+            Refresh();
+        }
     }
 
     /// <summary>
@@ -561,6 +605,7 @@ sealed class IslandWindow : Window
         var s = Settings.Current;
         var through = !open && banner is null && Activities.PeekId is null
             && (s.OpenWith != OpenWith.Click && !s.ClickOpens || s.ActivitiesOnly && Activities.Compact(false) is null || !s.IslandOn);
+        through &= !OverBubble();
         if (through == clickThrough) return;
         var hwnd = new WindowInteropHelper(this).Handle;
         if (hwnd == IntPtr.Zero) return;
@@ -568,6 +613,37 @@ sealed class IslandWindow : Window
         var style = Native.GetWindowLong(hwnd, Native.GWL_EXSTYLE);
         Native.SetWindowLong(hwnd, Native.GWL_EXSTYLE,
             through ? style | Native.WS_EX_TRANSPARENT : style & ~Native.WS_EX_TRANSPARENT);
+    }
+
+    bool OverBubble() => bubbleShown && Native.GetCursorPos(out var at) && PresentationSource.FromVisual(bubble) is not null
+        && new Rect(new Point(0, 0), bubble.RenderSize).Contains(bubble.PointFromScreen(new Point(at.X, at.Y)));
+
+    /// <summary>A click on the bubble: the player for what plays, an activity's card for an activity.</summary>
+    void OpenBubble()
+    {
+        var (music, activity) = Activities.Second(mediaShown);
+        if (activity is not null) Activities.Peek(activity.Id, 8);
+        else if (music && !Settings.Current.ActivitiesOnly)
+        {
+            if (enabledTabs.Contains(IslandTab.Media)) SelectTab(IslandTab.Media, false);
+            heldOpen = true;
+            Expand();
+        }
+    }
+
+    void MediaChanged()
+    {
+        if (media.Primary?.IsPlaying == true)
+        {
+            lingerTimer.Stop();
+            mediaShown = true;
+        }
+        else if (media.Primary is null)
+        {
+            lingerTimer.Stop();
+            mediaShown = false;
+        }
+        else if (mediaShown && !lingerTimer.IsEnabled) lingerTimer.Start();
     }
 
     /// <summary>Set to open by scrolling: the wheel turned either way, or a swipe, near the closed island opens it.</summary>
@@ -583,17 +659,19 @@ sealed class IslandWindow : Window
     void PointerLeft()
     {
         hoverTimer.Stop();
-        if (Settings.Current.HideWhenIdle) Refresh();
+        Refresh();
         if (open && !pinned && !keyboardMode && !homeView.Editing) leaveTimer.Start();
     }
 
     public void Expand()
     {
         if (open || Settings.Current.ActivitiesOnly) return;
+        var fromEar = Current == Mode.Playing;
         open = true;
         UpdateClickThrough();
         views[tab].Shown();
         Refresh();
+        if (fromEar) Fly(true);
     }
 
     public void Collapse()
@@ -602,15 +680,52 @@ sealed class IslandWindow : Window
         open = false;
         UpdateClickThrough();
         SetKeyboard(false);
+        var cover = tab == IslandTab.Media ? (views[IslandTab.Media] as MediaView)?.Cover : null;
         views[tab].Hidden();
         Refresh();
+        if (Current == Mode.Playing && cover is not null) Fly(false);
+    }
+
+    /// <summary>
+    /// Opening on the player, the cover in the closed island grows into the one in the player rather than one going and
+    /// another coming; closing, it goes back.
+    /// </summary>
+    void Fly(bool opening)
+    {
+        var picture = media.Primary?.Artwork;
+        if (Ui.Still || picture is null || tab != IslandTab.Media || views[IslandTab.Media] is not MediaView { Cover: { } cover }) return;
+        expanded.UpdateLayout();
+        if (cover.ActualWidth < 1) return;
+        if (landing is not null) landing.Opacity = 1;
+        landing = cover;
+        landingPlace = new Rect(cover.TranslatePoint(new Point(0, 0), expanded), new Size(cover.ActualWidth, cover.ActualHeight));
+        if (flyer.Visibility != Visibility.Visible)
+        {
+            flight.Value = opening ? 0 : 1;
+            flight.Velocity = 0;
+        }
+        flight.Target = opening ? 1 : 0;
+        flyer.Background = new ImageBrush(picture) { Stretch = Stretch.UniformToFill };
+        flyer.Visibility = Visibility.Visible;
+        cover.Opacity = 0;
+        collapsed.Art.Opacity = 0;
+        StartAnimating();
+    }
+
+    void Land()
+    {
+        flyer.Visibility = Visibility.Collapsed;
+        collapsed.Art.Opacity = 1;
+        if (landing is not null) landing.Opacity = 1;
+        landing = null;
     }
 
     void TogglePin()
     {
         pinned = !pinned;
-        pinButton.Child = Ui.Glyph(pinned ? Ui.Pinned : Ui.Pin, 11, pinned ? Brushes.Black : Ui.White(0.8));
-        pinButton.Background = pinned ? Brushes.White : Ui.White(0.1);
+        pinButton.Child = Ui.Glyph(pinned ? Ui.Pinned : Ui.Pin, 12, pinned ? Brushes.Black : Ui.White(0.8));
+        pinButton.Background = pinned ? Brushes.White : Ui.Fill;
+        pinButton.ToolTip = pinned ? "Let it close" : "Keep it open";
         if (!pinned && !island.IsMouseOver) leaveTimer.Start();
     }
 
@@ -642,15 +757,14 @@ sealed class IslandWindow : Window
             if (on)
             {
                 view.Root.Visibility = Visibility.Visible;
-                view.Root.Effect = animate ? new BlurEffect { Radius = 10 } : null;
+                view.Root.Effect = animate && !Ui.Still ? new BlurEffect { Radius = 9 } : null;
                 view.Root.BeginAnimation(OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(animate ? 350 : 0)));
-                if (view.Root.Effect is BlurEffect blur)
-                    blur.BeginAnimation(BlurEffect.RadiusProperty, new DoubleAnimation(0, TimeSpan.FromMilliseconds(350)));
+                if (view.Root.Effect is BlurEffect blur) Sharpen(view.Root, blur);
                 if (open) view.Shown();
             }
             else if (view.Root.Visibility == Visibility.Visible)
             {
-                var fade = new DoubleAnimation(0, TimeSpan.FromMilliseconds(animate ? 200 : 0));
+                var fade = new DoubleAnimation(0, TimeSpan.FromMilliseconds(animate ? 160 : 0));
                 var root = view.Root;
                 fade.Completed += (_, _) => { if (tab != t) root.Visibility = Visibility.Collapsed; };
                 root.BeginAnimation(OpacityProperty, fade);
@@ -658,6 +772,40 @@ sealed class IslandWindow : Window
             }
         }
         Refresh();
+    }
+
+    static void Sharpen(UIElement e, BlurEffect blur)
+    {
+        var clear = new DoubleAnimation(0, TimeSpan.FromMilliseconds(320)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } };
+        // An effect left on costs a pass over the whole layer every frame, and softens its text.
+        clear.Completed += (_, _) => { if (e.Effect == blur) e.Effect = null; };
+        blur.BeginAnimation(BlurEffect.RadiusProperty, clear);
+    }
+
+    readonly HashSet<UIElement> inFocus = new();
+
+    /// <summary>
+    /// Content of the island comes into focus as the shape makes room for it, and goes out of focus a little ahead of it.
+    /// </summary>
+    void Focus(FrameworkElement layer, bool on, double from = 0.92)
+    {
+        if (on == inFocus.Contains(layer)) return;
+        if (on) inFocus.Add(layer); else inFocus.Remove(layer);
+        var length = TimeSpan.FromMilliseconds(on ? 320 : 160);
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        var delay = TimeSpan.FromMilliseconds(on && !Ui.Still ? 70 : 0);
+        layer.IsHitTestVisible = on;
+        layer.BeginAnimation(OpacityProperty, new DoubleAnimation(on ? 1 : 0, length) { EasingFunction = ease, BeginTime = delay });
+        if (Ui.Still) return;
+        layer.RenderTransformOrigin = new Point(0.5, layer.VerticalAlignment == VerticalAlignment.Top || layer == expanded ? 0 : 0.5);
+        if (layer.RenderTransform is not ScaleTransform { IsFrozen: false } size) layer.RenderTransform = size = new ScaleTransform(from, from);
+        var grow = new DoubleAnimation(on ? 1 : from, length) { EasingFunction = ease, BeginTime = delay };
+        size.BeginAnimation(ScaleTransform.ScaleXProperty, grow);
+        size.BeginAnimation(ScaleTransform.ScaleYProperty, grow);
+        if (!on) return;
+        var blur = new BlurEffect { Radius = 9 };
+        layer.Effect = blur;
+        Sharpen(layer, blur);
     }
 
     // MARK: Drags
@@ -733,8 +881,8 @@ sealed class IslandWindow : Window
         // Turned off, the island still shows what a tool is doing (dictation), and nothing else.
         : !Settings.Current.IslandOn ? (Activities.Compact(false) is not null ? Mode.Activity : Mode.Idle)
         : hudShown ? Mode.Hud
-        : Activities.Compact(media.Primary?.IsPlaying == true) is not null ? Mode.Activity
-        : media.Primary?.IsPlaying == true ? Mode.Playing
+        : Activities.Compact(mediaShown) is not null ? Mode.Activity
+        : mediaShown ? Mode.Playing
         : Activities.ShownPrivacy.Count > 0 ? Mode.Activity
         : Mode.Idle;
 
@@ -743,61 +891,77 @@ sealed class IslandWindow : Window
         var mode = Current;
         var floating = Settings.Current.Style == IslandStyle.Floating;
         var glassy = Settings.Current.Material == IslandMaterial.Glass;
-        double width, height, bottom;
+        var idleWidth = Math.Clamp(Settings.Current.IdleWidth, 80, 260);
+        const double closed = 34;
+        var status = mode == Mode.Banner ? BannerView.StatusWidth(banner!) : null;
+        double width, height;
         switch (mode)
         {
-            case Mode.Open: (width, height, bottom) = (OpenSize.Width, OpenSize.Height, 32); break;
-            case Mode.Banner:
-                var buttons = (banner!.Action is null ? 0 : 1) + (banner.SecondAction is null ? 0 : 1);
-                (width, height, bottom) = (buttons > 1 ? 460 : buttons == 1 ? 400 : 360, 64, 26);
-                break;
-            case Mode.Card: (width, height, bottom) = (ActivityCardView.Width_, ActivityCardView.HeightFor(Activities.Peeked!), 26); break;
-            case Mode.Hud: (width, height, bottom) = (300, 36, 18); break;
-            case Mode.Playing or Mode.Activity: (width, height, bottom) = (230, 34, 17); break;
-            default: (width, height, bottom) = (Math.Clamp(Settings.Current.IdleWidth, 80, 260), Math.Clamp(Settings.Current.IdleHeight, 20, 44), 14); break;
+            case Mode.Open: (width, height) = (OpenSize.Width, OpenSize.Height); break;
+            case Mode.Banner: (width, height) = status is { } words ? (Math.Max(words, idleWidth), closed) : (BannerView.CardWidth(banner!), BannerView.CardHeight); break;
+            case Mode.Card: (width, height) = (ActivityCardView.Width_, ActivityCardView.HeightFor(Activities.Peeked!)); break;
+            case Mode.Hud: (width, height) = (Math.Max(idleWidth, 200), closed); break;
+            case Mode.Playing or Mode.Activity: (width, height) = (Math.Max(idleWidth, CollapsedView.Ear * 2 + 70), closed); break;
+            default: (width, height) = (idleWidth, Math.Clamp(Settings.Current.IdleHeight, 20, 44)); break;
         }
-        var collapsedShape = mode is Mode.Idle or Mode.Playing or Mode.Activity or Mode.Hud;
-        var shrank = width < w.Target - 1 || height < h.Target - 1;
+        var collapsedShape = mode is Mode.Idle or Mode.Playing or Mode.Activity or Mode.Hud || status is not null;
+        var shrank = width < rest.Width - 1 || height < rest.Height - 1;
+        var grew = width > rest.Width + 1 || height > rest.Height + 1;
+        if (shrank || grew) (response, damping) = shrank ? (0.42, 0.9) : (0.5, 0.76);
+        rest = new Size(width, height);
+        // It swells a little as the pointer arrives.
+        if (collapsedShape && banner is null && (pointerNear || island.IsMouseOver) && !Ui.Still) (width, height) = (width + 8, height + 2);
         w.Target = width;
         h.Target = height;
         top.Target = floating ? Math.Clamp(Settings.Current.TopGap, 0, 12) : 0;
-        rb.Target = floating && collapsedShape ? height / 2 : (collapsedShape ? 12 : bottom);
+        rb.Target = mode == Mode.Open ? OpenRadius : !collapsedShape ? CardRadius : floating ? height / 2 : Math.Min(height * 0.42, 13);
         rt.Target = floating ? rb.Target : 0;
         // Glass or solid black in every style, floating or attached to the top edge.
         glassAmount.Target = glassy ? 1 : 0;
 
-        if (mode == Mode.Playing || mode == Mode.Open) collapsed.Show(media.Primary);
-        collapsed.Active(mode == Mode.Playing);
-        Ui.FadeTo(collapsed, mode == Mode.Playing ? 1 : 0, mode == Mode.Playing ? 300 : 150);
         var shownPrivacy = Activities.ShownPrivacy;
         var dots = shownPrivacy.Count > 0 && mode is Mode.Playing or Mode.Activity;
-        compactView.Show(mode == Mode.Activity ? Activities.Compact(media.Primary?.IsPlaying == true) : null, dots);
-        Ui.FadeTo(compactView, mode == Mode.Activity ? 1 : 0, mode == Mode.Activity ? 300 : 150);
-        privacyDots.Show(shownPrivacy);
+        collapsed.Show(media.Primary, mode == Mode.Playing, dots);
+        Focus(collapsed, mode == Mode.Playing, 0.8);
+        // Kept as it was while it goes out of focus.
+        if (mode == Mode.Activity) compactView.Show(Activities.Compact(mediaShown), dots);
+        else if (compactView.Opacity < 0.01) compactView.Show(null, false);
+        Focus(compactView, mode == Mode.Activity, 0.8);
+        if (dots) privacyDots.Show(shownPrivacy);
         Ui.FadeTo(privacyDots, dots ? 1 : 0, 250);
         privacyDots.IsHitTestVisible = false;
         if (mode == Mode.Card) cardView.Show(Activities.Peeked!);
-        Ui.FadeTo(cardView, mode == Mode.Card ? 1 : 0, mode == Mode.Card ? 300 : 150);
-        Ui.FadeTo(hudView, mode == Mode.Hud ? 1 : 0, 200);
-        Ui.FadeTo(bannerView, mode == Mode.Banner ? 1 : 0, mode == Mode.Banner ? 300 : 150);
-        Ui.FadeTo(expanded, mode == Mode.Open ? 1 : 0, mode == Mode.Open ? 300 : 180);
-        expandedScale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(mode == Mode.Open ? 1 : 0.96, TimeSpan.FromMilliseconds(400)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
-        expandedScale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(mode == Mode.Open ? 1 : 0.96, TimeSpan.FromMilliseconds(400)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
-        expanded.Margin = new Thickness(0, floating ? 2 : 0, 0, 0);
-        expanded.RowDefinitions[0].Height = new GridLength(floating ? 14 : 12);
+        Focus(cardView, mode == Mode.Card);
+        Focus(hudView, mode == Mode.Hud, 0.96);
+        Focus(bannerView, mode == Mode.Banner);
+        Focus(expanded, mode == Mode.Open);
+        expanded.RowDefinitions[0].Height = new GridLength(14);
 
-        // Ambient glow from the artwork, on the Media tab.
+        // Two things at once: the second gets a drop of its own beside the island.
+        var (music, activity) = mode is Mode.Playing or Mode.Activity ? Activities.Second(mediaShown) : (false, null);
+        var second = music || activity is not null;
+        if (second)
+        {
+            bubble.Show(music ? media.Primary : null, activity, closed);
+            if (!bubbleTimer.IsEnabled) bubbleTimer.Start();
+        }
+        else bubbleTimer.Stop();
+        bubbleShown = second;
+        bubble.IsHitTestVisible = second;
+        split.Target = second ? 1 : 0;
+
+        // The cover's colour, low in the open island like light from the player.
         var p = media.Primary;
         var glowOn = mode == Mode.Open && tab == IslandTab.Media && Settings.Current.TintFromArtwork && p?.Artwork is not null;
         if (p is not null) PaintGlow(p.Tint);
-        Ui.FadeTo(glow, glowOn ? 1 : 0, 500);
+        Ui.FadeTo(glow, glowOn ? 1 : 0, mode == Mode.Open ? 500 : 160);
         glow.IsHitTestVisible = false;
 
         var hidden = mode == Mode.Idle
             && (Settings.Current.ActivitiesOnly || !Settings.Current.IslandOn || Settings.Current.HideWhenIdle && !island.IsMouseOver);
         island.Opacity = 1;
         // Shrinking or going away (but not opening), the island melts, and going away it draws up into the top edge.
-        if (arrived && mode != Mode.Open && (shrank || hidden && !shapeHidden)) meltClock = 0;
+        if (arrived && !Ui.Still && mode != Mode.Open && (shrank || hidden && !shapeHidden)) meltClock = 0;
         if (hidden != shapeHidden)
         {
             shapeHidden = hidden;
@@ -809,6 +973,12 @@ sealed class IslandWindow : Window
                 comeBack.Velocity = 0;
                 comeBack.Target = 0;
             }
+        }
+        if (Ui.Still)
+        {
+            foreach (var spring in new[] { w, h, top, rt, rb, glassAmount, split }) spring.Snap();
+            hideClock = -1;
+            gone = shapeHidden ? 1 : 0;
         }
         UpdateBackdrop();
         StartAnimating();
@@ -915,22 +1085,10 @@ sealed class IslandWindow : Window
 
     void PaintGlow(Color tint)
     {
-        glow.Background = null;
-        glow.Children.Clear();
-        glow.Children.Add(new Border
+        glow.Background = new LinearGradientBrush(new GradientStopCollection
         {
-            Background = new RadialGradientBrush(Color.FromArgb(140, tint.R, tint.G, tint.B), Colors.Transparent)
-            {
-                Center = new Point(0, 1), GradientOrigin = new Point(0, 1), RadiusX = 0.8, RadiusY = 1.2,
-            },
-        });
-        glow.Children.Add(new Border
-        {
-            Background = new RadialGradientBrush(Color.FromArgb(70, tint.R, tint.G, tint.B), Colors.Transparent)
-            {
-                Center = new Point(1, 0), GradientOrigin = new Point(1, 0), RadiusX = 0.6, RadiusY = 0.9,
-            },
-        });
+            new(Color.FromArgb(0, tint.R, tint.G, tint.B), 0.25), new(Color.FromArgb(76, tint.R, tint.G, tint.B), 1),
+        }, 90);
     }
 
     void StartAnimating()
@@ -948,7 +1106,13 @@ sealed class IslandWindow : Window
         lastFrame = now;
         if (dt <= 0) return;
         var moving = false;
-        foreach (var s in new[] { w, h, top, rt, rb }) moving |= s.Step(dt, 0.5, 0.8);
+        foreach (var s in new[] { w, h, top, rt, rb }) moving |= s.Step(dt, response, damping);
+        moving |= split.Step(dt, 0.45, 0.8, 0.002);
+        if (flyer.Visibility == Visibility.Visible)
+        {
+            if (flight.Step(dt, response, damping, 0.002)) moving = true;
+            else Land();
+        }
         moving |= glassAmount.Step(dt, 0.3, 1);
         moving |= StepMelt(dt);
         ApplyShape();
@@ -962,7 +1126,7 @@ sealed class IslandWindow : Window
     void SnapShape()
     {
         Refresh();
-        foreach (var s in new[] { w, h, top, rt, rb, glassAmount }) s.Snap();
+        foreach (var s in new[] { w, h, top, rt, rb, glassAmount, split }) s.Snap();
         meltClock = hideClock = -1;
         gone = shapeHidden ? 1 : 0;
         ApplyShape();
@@ -997,38 +1161,15 @@ sealed class IslandWindow : Window
         return moving;
     }
 
-    /// <summary>The melt at T seconds in (as on the Mac): how far the island stretches down and narrows, and how long its drop is.</summary>
-    static (double Sag, double Squeeze, double Drip) MeltAt(double t)
+    /// <summary>The melt at T seconds in (as on the Mac): how far the middle of the island's bottom edge hangs.</summary>
+    static double SagAt(double t)
     {
-        if (t < 0) return (1, 1, 0);
-        static double Ease(double u) => u * u * (3 - 2 * u);
-        static double Lerp(double a, double b, double u) => a + (b - a) * u;
-        // Settling like a spring: a small overshoot, then rest.
-        static double Settle(double from, double to, double u) => to + (from - to) * Math.Exp(-5 * u) * Math.Cos(7 * u);
-        double Track(double first, double second) =>
-            t < 0.16 ? Lerp(1, first, Ease(t / 0.16))
-            : t < 0.36 ? Lerp(first, second, Ease((t - 0.16) / 0.2))
-            : Settle(second, 1, Math.Min((t - 0.36) / 0.38, 1));
-        var drip = t < 0.22 ? Lerp(0, 16, Ease(t / 0.22)) : t < 0.42 ? Lerp(16, 0, Ease((t - 0.22) / 0.2)) : 0;
-        return (Track(1.08, 0.9), Track(0.95, 1.02), drip);
-    }
-
-    /// <summary>A drop hanging from the island's bottom edge: wide where it joins, round at the end.</summary>
-    static Geometry Droplet(double x, double y, double width, double height)
-    {
-        var cx = x + width / 2;
-        var r = Math.Min(width * 0.3, height / 2);
-        var g = new StreamGeometry();
-        using (var c = g.Open())
-        {
-            c.BeginFigure(new Point(x, y), true, true);
-            c.QuadraticBezierTo(new Point(cx - r * 0.7, y), new Point(cx - r, y + height - r), true, true);
-            c.QuadraticBezierTo(new Point(cx - r, y + height), new Point(cx, y + height), true, true);
-            c.QuadraticBezierTo(new Point(cx + r, y + height), new Point(cx + r, y + height - r), true, true);
-            c.QuadraticBezierTo(new Point(cx + r * 0.7, y), new Point(x + width, y), true, true);
-        }
-        g.Freeze();
-        return g;
+        const double deep = 9, down = 0.12;
+        if (t < 0) return 0;
+        if (t < down) return deep * (1 - (1 - t / down) * (1 - t / down));
+        // Drawn back up like a spring: past level, where there is nothing to see, and to rest.
+        var u = t - down;
+        return deep * Math.Exp(-8 * u) * Math.Cos(11 * u);
     }
 
     static T Frozen<T>(T f) where T : Freezable
@@ -1041,15 +1182,20 @@ sealed class IslandWindow : Window
     {
         // The melt and the drawing up scale everything about the middle of the island's top edge. Once it has gone,
         // it goes back to full size, unseen, so the pointer can still find it there.
-        var (sag, squeeze, drip) = MeltAt(meltClock);
+        var sag = SagAt(meltClock);
         var drawnUp = shapeHidden && hideClock < 0;
         meltScale.CenterX = Width / 2;
         meltScale.CenterY = top.Value;
-        meltScale.ScaleX = drawnUp ? 1 : squeeze * (1 - 0.45 * gone);
-        meltScale.ScaleY = drawnUp ? 1 : sag * (1 - 0.96 * gone);
+        meltScale.ScaleX = drawnUp ? 1 : 1 - 0.45 * gone;
+        meltScale.ScaleY = drawnUp ? 1 : 1 - 0.96 * gone;
         canvas.Opacity = Math.Clamp(1 - 0.98 * gone, 0.02, 1);
-        drop.Opacity = drip > 0.5 ? 1 - 0.4 * Math.Clamp(glassAmount.Value, 0, 1) : 0;
-        if (drip > 0.5) drop.Data = Droplet(Width / 2 - 11, top.Value + h.Value - 0.5, 22, drip);
+        var hanging = sag > 0.3;
+        drop.Opacity = hanging ? 1 - 0.4 * Math.Clamp(glassAmount.Value, 0, 1) : 0;
+        if (hanging)
+        {
+            var edge = Math.Min(rb.Value * 1.25, w.Value / 2 - 1);
+            drop.Data = Ui.Bulge((Width - w.Value) / 2 + edge, (Width + w.Value) / 2 - edge, top.Value + h.Value, sag);
+        }
 
         var x = (Width - w.Value) / 2;
         Canvas.SetLeft(island, x);
@@ -1058,6 +1204,8 @@ sealed class IslandWindow : Window
         island.Height = Math.Max(h.Value, 1);
         island.Clip = Ui.Outline(0, 0, w.Value, h.Value, rt.Value, rb.Value);
         Canvas.SetLeft(expanded, (w.Value - OpenSize.Width) / 2);
+        PlaceBubble(x + w.Value);
+        PlaceFlyer();
 
         var g = Math.Clamp(glassAmount.Value, 0, 1);
         glass.Opacity = g;
@@ -1070,7 +1218,11 @@ sealed class IslandWindow : Window
         rim.Data = Ui.Outline(x + 0.5, top.Value + 0.5, w.Value - 1, h.Value - 1, rt.Value, rb.Value);
         var big = Math.Clamp((h.Value - 36) / 30, 0, 1);
         var floating = Settings.Current.Style == IslandStyle.Floating ? 1.0 : Math.Clamp(top.Value / 4, 0, 1);
-        rim.Opacity = Math.Max(Math.Max(big, floating), 0.7 * g) * (0.35 + 0.65 * g);
+        rim.Stroke = g > 0.5 ? glassRim : keyLine;
+        rim.Opacity = Math.Max(Math.Max(big, floating), 0.7 * g);
+        // Hanging from the top edge in black, it flares out into it.
+        var flare = floating > 0 || g > 0.5 ? 0 : 6 + 8 * big;
+        shoulders.Data = flare > 0 ? Ui.Shoulders(x, top.Value, w.Value, Math.Min(flare, h.Value / 2)) : null;
         // Attached to the top edge, the island's top is the screen's edge, so the rim leaves it out.
         rim.Clip = floating >= 1 ? null : new RectangleGeometry(new Rect(0, top.Value + 1.5, Width, Height));
 
@@ -1082,13 +1234,38 @@ sealed class IslandWindow : Window
         shadowHost.Clip = new CombinedGeometry(GeometryCombineMode.Exclude, everything, outline);
     }
 
+    void PlaceBubble(double edge)
+    {
+        var reach = Math.Clamp(split.Value, 0, 1.2);
+        bubble.Opacity = Math.Clamp(split.Value * 1.4, 0, 1);
+        bubbleScale.ScaleX = bubbleScale.ScaleY = 0.4 + 0.6 * reach;
+        bubbleSlide.X = -(1 - reach) * (bubble.MinWidth + BubbleGap);
+        Canvas.SetLeft(bubble, edge + BubbleGap);
+        Canvas.SetTop(bubble, top.Value + (h.Value - bubble.MinWidth) / 2);
+    }
+
+    void PlaceFlyer()
+    {
+        if (flyer.Visibility != Visibility.Visible) return;
+        var u = flight.Value;
+        double Mix(double a, double b) => a + (b - a) * u;
+        const double size = CollapsedView.ArtSize;
+        // Both ends from the middle of the island's top edge, where its shape grows from.
+        var ear = new Rect(-(rest.Width < OpenSize.Width ? rest.Width : Math.Max(Settings.Current.IdleWidth, CollapsedView.Ear * 2 + 70)) / 2
+            + (CollapsedView.Ear - size) / 2, (34 - size) / 2, size, size);
+        var across = Math.Max(Mix(ear.Width, landingPlace.Width), 1);
+        flyer.Width = flyer.Height = across;
+        flyer.CornerRadius = new CornerRadius(across * Mix(0.27, 0.12));
+        flyer.Margin = new Thickness(w.Value / 2 + Mix(ear.X, landingPlace.X - OpenSize.Width / 2), Mix(ear.Y, landingPlace.Y), 0, 0);
+    }
+
     sealed class Spring
     {
         public double Value, Velocity, Target;
         public Spring(double v) { Value = Target = v; }
 
         /// <summary>One step of SwiftUI's spring(response:dampingFraction:). True while still moving.</summary>
-        public bool Step(double dt, double response, double damping)
+        public bool Step(double dt, double response, double damping, double near = 0.05)
         {
             var omega = 2 * Math.PI / response;
             const int sub = 4;
@@ -1099,7 +1276,7 @@ sealed class IslandWindow : Window
                 Velocity += accel * d;
                 Value += Velocity * d;
             }
-            if (Math.Abs(Value - Target) < 0.05 && Math.Abs(Velocity) < 0.5)
+            if (Math.Abs(Value - Target) < near && Math.Abs(Velocity) < near * 10)
             {
                 Value = Target;
                 Velocity = 0;
@@ -1112,11 +1289,11 @@ sealed class IslandWindow : Window
     }
 }
 
-/// <summary>The open island's tabs, with a white highlight that glides to the chosen one.</summary>
+/// <summary>The open island's tabs, with a highlight that glides to the chosen one.</summary>
 sealed class TabBar : Border
 {
     readonly Canvas layer = new() { IsHitTestVisible = false };
-    readonly Border highlight = new() { Background = Brushes.White, CornerRadius = new CornerRadius(13.5), Height = 27 };
+    readonly Border highlight = new() { Background = Ui.FillHover, CornerRadius = new CornerRadius(13), Height = 26 };
     readonly StackPanel row = new() { Orientation = Orientation.Horizontal };
     readonly List<(IslandTab tab, Border button, TextBlock icon, TextBlock label)> items = new();
     IslandTab current;
@@ -1135,13 +1312,10 @@ sealed class TabBar : Border
 
     public TabBar()
     {
-        Background = Ui.White(0.1);
-        BorderBrush = Ui.White(0.1);
-        BorderThickness = new Thickness(0.5);
+        Background = Ui.Fill;
         Padding = new Thickness(3);
         Ui.Capsule(this);
         VerticalAlignment = VerticalAlignment.Center;
-        highlight.Effect = Ui.Glow(Colors.White, 12, 0.35);
         Canvas.SetLeft(highlight, 0);
         highlight.Width = 0;
         layer.Children.Add(highlight);
@@ -1169,9 +1343,12 @@ sealed class TabBar : Border
             content.Children.Add(label);
             var button = new Border
             {
-                Child = content, Padding = new Thickness(11, 0, 11, 0), Height = 27, Background = Brushes.Transparent,
+                Child = content, Padding = new Thickness(11, 0, 11, 0), Height = 26, Background = Brushes.Transparent,
                 Cursor = Cursors.Hand, Margin = new Thickness(0, 0, 2, 0),
             };
+            button.ToolTip = title;
+            System.Windows.Automation.AutomationProperties.SetName(button, title);
+            Ui.Press(button);
             var captured = t;
             button.MouseLeftButtonUp += (_, e) => { e.Handled = true; Selected?.Invoke(captured); };
             row.Children.Add(button);
@@ -1187,8 +1364,8 @@ sealed class TabBar : Border
         {
             var on = t == tab;
             label.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
-            icon.Foreground = on ? Brushes.Black : Ui.White(0.72);
-            label.Foreground = Brushes.Black;
+            icon.Foreground = on ? Brushes.White : Ui.White(Ui.Second);
+            label.Foreground = Brushes.White;
         }
         // Glide once the new widths are laid out.
         Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => Glide(animate));
@@ -1201,7 +1378,7 @@ sealed class TabBar : Border
         var x = item.button.TranslatePoint(new Point(0, 0), row).X;
         var width = item.button.ActualWidth;
         var ease = new BackEase { Amplitude = 0.25, EasingMode = EasingMode.EaseOut };
-        var ms = TimeSpan.FromMilliseconds(animate ? 420 : 0);
+        var ms = TimeSpan.FromMilliseconds(animate && !Ui.Still ? 420 : 0);
         highlight.BeginAnimation(Canvas.LeftProperty, new DoubleAnimation(x, ms) { EasingFunction = ease });
         highlight.BeginAnimation(WidthProperty, new DoubleAnimation(width, ms) { EasingFunction = ease });
     }

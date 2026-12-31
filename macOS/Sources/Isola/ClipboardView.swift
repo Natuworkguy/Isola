@@ -24,7 +24,7 @@ struct ClipboardView: View {
                 Text("Clipboard is empty").font(.system(size: 14, weight: .semibold))
                 Text("Copy text, links, colours or images and they will show up here.")
                     .font(.system(size: 11))
-                    .foregroundStyle(.white.opacity(0.5))
+                    .foregroundStyle(Color.islandSecondary)
             }
             .foregroundStyle(.white.opacity(0.8))
         } else {
@@ -33,7 +33,7 @@ struct ClipboardView: View {
                 if shown.isEmpty {
                     Text("Nothing matches \u{201C}\(query)\u{201D}")
                         .font(.system(size: 12))
-                        .foregroundStyle(.white.opacity(0.5))
+                        .foregroundStyle(Color.islandSecondary)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     ScrollView(.horizontal, showsIndicators: false) {
@@ -72,7 +72,7 @@ struct ClipboardView: View {
                 HStack(spacing: 6) {
                     Image(systemName: "magnifyingglass")
                         .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.6))
+                        .foregroundStyle(Color.islandSecondary)
                     // The field itself is drawn by SearchFieldView in its own window, laid exactly over this spot.
                     Color.clear
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -82,9 +82,9 @@ struct ClipboardView: View {
                                 .onChange(of: proxy.frame(in: .global)) { _, frame in state.searchFieldRect = frame }
                         })
                     Button { endSearch() } label: {
-                        Image(systemName: "xmark.circle.fill").foregroundStyle(.white.opacity(0.5))
+                        Image(systemName: "xmark.circle.fill").foregroundStyle(Color.islandSecondary)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.press)
                 }
                 .padding(.horizontal, 10)
                 .frame(height: 24)
@@ -92,7 +92,7 @@ struct ClipboardView: View {
             } else {
                 Text(monitor.entries.count == 1 ? "1 item" : "\(monitor.entries.count) items")
                     .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.5))
+                    .foregroundStyle(Color.islandSecondary)
                 Spacer()
                 Button { startSearch() } label: {
                     Image(systemName: "magnifyingglass")
@@ -100,7 +100,7 @@ struct ClipboardView: View {
                         .frame(width: 24, height: 24)
                         .background(Circle().fill(Color.white.opacity(0.12)))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.press)
             }
         }
     }
@@ -160,7 +160,7 @@ struct ClipCard: View {
     let reveal: URL?
     @State private var hovering = false
 
-    private static let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+    private static let shape = RoundedRectangle(cornerRadius: AppState.innerRadius, style: .continuous)
 
     var body: some View {
         Button(action: copy) {
@@ -172,9 +172,8 @@ struct ClipCard: View {
             }
             .frame(width: 132)
             .frame(maxHeight: .infinity)
-            .background(Self.shape.fill(Color.white.opacity(0.08)))
+            .background(Self.shape.fill(hovering ? Color.islandFillHover : Color.islandFill))
             .clipShape(Self.shape)
-            .overlay(Self.shape.strokeBorder(Color.white.opacity(hovering ? 0.35 : 0.1), lineWidth: 1))
             .overlay {
                 if copied {
                     ZStack {
@@ -188,7 +187,7 @@ struct ClipCard: View {
             }
             .contentShape(Self.shape)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press)
         .overlay(alignment: .topTrailing) {
             if hovering && !copied {
                 Button(action: remove) {
@@ -196,11 +195,10 @@ struct ClipCard: View {
                         .font(.system(size: 15))
                         .foregroundStyle(.white, Color.black.opacity(0.6))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.press)
                 .padding(5)
             }
         }
-        .scaleEffect(hovering ? 1.03 : 1)
         .onHover { hovering = $0 }
         .animation(.easeOut(duration: 0.15), value: hovering)
         .animation(.easeOut(duration: 0.15), value: copied)
@@ -230,7 +228,7 @@ struct ClipCard: View {
                 .foregroundStyle(.white.opacity(0.9))
                 .lineLimit(4)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .padding(10)
+                .padding(12)
         case .link:
             let url = URL(string: entry.text.trimmingCharacters(in: .whitespacesAndNewlines))
             VStack(alignment: .leading, spacing: 4) {
@@ -243,11 +241,11 @@ struct ClipCard: View {
                     .lineLimit(1)
                 Text(url?.path ?? "")
                     .font(.system(size: 10))
-                    .foregroundStyle(.white.opacity(0.5))
+                    .foregroundStyle(Color.islandSecondary)
                     .lineLimit(1)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .padding(10)
+            .padding(12)
         case .color:
             let rgb = ClipboardMonitor.rgb(entry.text)
             let light = rgb.map { 0.299 * $0.red + 0.587 * $0.green + 0.114 * $0.blue > 0.6 } ?? false
@@ -271,7 +269,7 @@ struct ClipCard: View {
             } else {
                 Image(systemName: "photo")
                     .font(.system(size: 24))
-                    .foregroundStyle(.white.opacity(0.4))
+                    .foregroundStyle(Color.islandSecondary)
             }
         }
     }
@@ -279,20 +277,20 @@ struct ClipCard: View {
     private var footer: some View {
         HStack(spacing: 5) {
             Image(systemName: symbol)
-                .font(.system(size: 9, weight: .semibold))
+                .font(.system(size: 10, weight: .semibold))
             Text(label)
                 .font(.system(size: 10, weight: .semibold))
             Spacer(minLength: 0)
             if entry.kind == .image, let size = entry.pixelSize {
                 Text(size)
-                    .font(.system(size: 9).monospacedDigit())
-                    .foregroundStyle(.white.opacity(0.5))
+                    .font(.system(size: 10).monospacedDigit())
+                    .foregroundStyle(Color.islandSecondary)
             }
         }
         .foregroundStyle(.white.opacity(0.8))
-        .padding(.horizontal, 10)
-        .frame(height: 24)
-        .background(Color.black.opacity(0.3))
+        .padding(.horizontal, 12)
+        .padding(.bottom, 4)
+        .frame(height: 28)
     }
 
     private var symbol: String {

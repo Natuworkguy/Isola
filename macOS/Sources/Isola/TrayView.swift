@@ -9,9 +9,9 @@ struct TrayView: View {
     var body: some View {
         VStack(spacing: 10) {
             ZStack {
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: [6, 5]))
-                    .foregroundStyle(state.isDropTargeted ? Color.accentColor : Color.white.opacity(0.25))
+                RoundedRectangle(cornerRadius: AppState.innerRadius, style: .continuous)
+                    .fill(state.isDropTargeted ? Color.accentColor.opacity(0.35) : Color.islandFill)
+                    .animation(.easeOut(duration: 0.15), value: state.isDropTargeted)
 
                 if tray.items.isEmpty {
                     VStack(spacing: 6) {
@@ -19,7 +19,7 @@ struct TrayView: View {
                         Text("Drop files here").font(.system(size: 14, weight: .semibold))
                         Text("Drag them back out whenever you need them.")
                             .font(.system(size: 11))
-                            .foregroundStyle(.white.opacity(0.5))
+                            .foregroundStyle(Color.islandSecondary)
                     }
                     .foregroundStyle(.white.opacity(0.8))
                 } else {
@@ -40,7 +40,7 @@ struct TrayView: View {
 
             HStack {
                 if let message = tray.statusMessage {
-                    Text(message).font(.system(size: 11)).foregroundStyle(.white.opacity(0.6))
+                    Text(message).font(.system(size: 11)).foregroundStyle(Color.islandSecondary)
                 }
                 Spacer()
                 if !tray.items.isEmpty {
@@ -48,7 +48,7 @@ struct TrayView: View {
                     ShareLink(items: tray.items.map(\.url)) {
                         pillLabel("Share", "square.and.arrow.up")
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.press)
                     Menu {
                         if tray.hasImages {
                             Button("Shrink Images to Send") { tray.compress() }
@@ -60,27 +60,28 @@ struct TrayView: View {
                     } label: {
                         pillLabel("Actions", "wand.and.stars")
                     }
-                    .menuStyle(.borderlessButton)
+                    .menuStyle(.button)
+                    .buttonStyle(.press)
                     .menuIndicator(.hidden)
                     .fixedSize()
                     pill("Clear", "xmark") { tray.clear() }
                 }
             }
-            .frame(height: 22)
+            .frame(height: 26)
         }
     }
 
     private func pill(_ title: String, _ symbol: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) { pillLabel(title, symbol) }
-            .buttonStyle(.plain)
+            .buttonStyle(.press)
     }
 
     private func pillLabel(_ title: String, _ symbol: String) -> some View {
         Label(title, systemImage: symbol)
-            .font(.system(size: 11, weight: .semibold))
-            .padding(.horizontal, 10)
-            .padding(.vertical, 4)
-            .background(Capsule().fill(Color.white.opacity(0.14)))
+            .font(.system(size: 12, weight: .medium))
+            .padding(.horizontal, 12)
+            .frame(height: 26)
+            .background(Capsule().fill(Color.islandFillHover))
     }
 }
 
@@ -101,14 +102,14 @@ struct TrayTile: View {
                 .frame(width: 72)
         }
         .padding(8)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(hovering ? 0.14 : 0.07)))
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(hovering ? Color.islandFillHover : Color.clear))
         .overlay(alignment: .topTrailing) {
             if hovering {
                 Button { tray.remove(item) } label: {
                     Image(systemName: "xmark.circle.fill").font(.system(size: 15))
                         .foregroundStyle(.white, .gray)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.press)
                 .offset(x: 5, y: -5)
             }
         }
@@ -143,7 +144,6 @@ struct TrayThumbnail: View {
                     .resizable()
                     .aspectRatio(contentMode: .fit)
                     .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-                    .shadow(color: .black.opacity(0.35), radius: 3, y: 1)
             } else {
                 Image(nsImage: fallback).resizable().aspectRatio(contentMode: .fit)
             }

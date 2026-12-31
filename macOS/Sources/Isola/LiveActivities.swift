@@ -238,7 +238,7 @@ final class LiveActivities: NSObject {
         } else if !now.pluggedIn && last.pluggedIn {
             banner(Self.batterySymbol(now.percent), now.percent <= 20 ? .orange : .gray, "On battery", "\(now.percent)%")
         } else if now.pluggedIn && now.full && !last.full {
-            banner("battery.100percent", .green, "Fully charged", "You can unplug your Mac")
+            banner("battery.100percent", .green, "Fully charged", "100%")
         } else if !now.pluggedIn, let level = [20, 10].first(where: { now.percent <= $0 && last.percent > $0 }) {
             banner(level == 10 ? "battery.0percent" : "battery.25percent", .red, "Low battery",
                    "\(now.percent)% left", seconds: 6)
@@ -387,7 +387,7 @@ final class LiveActivities: NSObject {
     private func driveUnmounted(_ url: URL) {
         guard announcedDrives.remove(url.path) != nil, enabled(Prefs.liveDrives) else { return }
         let name = url.lastPathComponent
-        banner("eject.fill", .gray, "\(name) ejected", "Safe to disconnect")
+        banner("eject.fill", .gray, "\(name)", "Ejected")
     }
 
     // MARK: VPN
@@ -408,9 +408,9 @@ final class LiveActivities: NSObject {
         vpnActive = now
         guard let last, last != now, enabled(Prefs.liveVPN) else { return }
         if now {
-            banner("lock.shield.fill", .green, "VPN connected", "Your traffic goes through the VPN")
+            banner("lock.shield.fill", .green, "VPN connected", "")
         } else {
-            banner("lock.open.fill", .gray, "VPN disconnected", "Back on your normal connection")
+            banner("lock.open.fill", .gray, "VPN disconnected", "")
         }
     }
 
@@ -458,41 +458,39 @@ struct IslandHUD: Equatable {
     }
 }
 
+/// Volume or brightness: what it is, and how much.
 struct HUDView: View {
     let hud: IslandHUD
     /// Width hidden behind the camera notch, kept empty. Zero without a notch.
     let notchGap: CGFloat
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 10) {
             Image(systemName: hud.symbol)
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(hud.kind == .brightness ? Color.yellow : Color.white)
-                .frame(width: 22)
+                .font(.system(size: 13, weight: .semibold))
+                .frame(width: 20)
                 .contentTransition(.symbolEffect(.replace))
             if notchGap > 0 { Spacer(minLength: notchGap) }
-            bar
-                .frame(width: notchGap > 0 ? 54 : nil)
-            Text("\(Int((hud.level * 100).rounded()))")
-                .font(.system(size: 11, weight: .semibold).monospacedDigit())
-                .frame(width: 24, alignment: .trailing)
-                .contentTransition(.numericText())
+            bar.frame(width: notchGap > 0 ? 60 : nil)
         }
         .padding(.horizontal, 14)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .foregroundStyle(.white)
-        .animation(.easeOut(duration: 0.12), value: hud)
+        .animation(.smooth(duration: 0.18), value: hud)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(hud.kind == .volume ? "Volume" : "Brightness")
+        .accessibilityValue(hud.muted ? "Muted" : "\(Int((hud.level * 100).rounded())) percent")
     }
 
     private var bar: some View {
         Capsule()
-            .fill(Color.white.opacity(0.2))
-            .frame(height: 5)
+            .fill(Color.white.opacity(0.22))
+            .frame(height: 6)
             .overlay(alignment: .leading) {
                 GeometryReader { geometry in
                     Capsule()
-                        .fill(hud.kind == .brightness ? Color.yellow : Color.white)
-                        .frame(width: geometry.size.width * min(max(hud.level, 0), 1))
+                        .fill(Color.white)
+                        .frame(width: max(geometry.size.width * min(max(hud.level, 0), 1), hud.level > 0.001 ? 6 : 0))
                 }
             }
     }

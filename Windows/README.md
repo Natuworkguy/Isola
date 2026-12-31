@@ -9,7 +9,7 @@
 
 <p align="center">
   A toolkit for Windows 10 and 11, with a Dynamic Island as one of its features: a capsule at the top of the screen<br>
-  that springs open into Dynamic Glass when you point at it. C# and WPF on .NET 8, written in code (no XAML).
+  that springs open when you point at it. C# and WPF on .NET 8, written in code (no XAML).
 </p>
 
 <p align="center">
@@ -49,7 +49,9 @@ first dev update installs if it isn't here. A copy installed with `install.ps1 -
 The Dynamic Island is one of Isola's features, with its own switch in Settings, General and in the tray icon's menu.
 Turned off, the island stays out of sight: Ctrl+Alt+A, the Ring or the tray icon still opens it, and it shows for a
 moment when a tool, the File Tray, the Basket or a ringing timer needs to tell you something. When the island shrinks or goes away, it
-melts back up into the top edge, as on the Mac.
+melts back up into the top edge, as on the Mac. News that fits in a few words stays as low as the closed island, and when
+two things go on at once, the second gets a small bubble beside it. With Windows' animation effects turned off, it fades
+instead of moving.
 
 - **Home:** a row of live widgets, and a pencil that arranges them right in the island: drag them into a new order, or
   drag new ones up from the gallery. 24 widgets, from a clock, weather and network speed to a timer, Focus sessions,
@@ -112,8 +114,8 @@ melts back up into the top edge, as on the Mac.
   Parameters are the same as on the Mac: `title`, `text`, `symbol` (common SF Symbol names, or a Segoe Fluent Icons
   code point such as `E73E`), `color`, `duration` (1 to 30 seconds) and `sound` (a sound from `C:\Windows\Media`,
   named without `.wav` or spaces, such as `chimes`, `ding` or `notify`).
-- **Look:** a floating capsule or attached to the top edge, in Dynamic Glass or solid black either way, an ambient glow
-  from the artwork, and it hides itself during full-screen apps and video. Dynamic Glass blurs whatever is behind the
+- **Look:** a floating capsule or attached to the top edge, in black or Dynamic Glass either way, a little of the
+  artwork's colour in the open player, and it hides itself during full-screen apps and video. Dynamic Glass blurs whatever is behind the
   island and takes on its colour, denser over bright windows so text stays clear, with a lens of light inside the
   edge, a bright rim and a highlight that follows the pointer.
 
@@ -124,6 +126,8 @@ again.
 ## Differences from the Mac version
 
 - There is no notch, so the island floats at the top centre of the main screen.
+- The island doesn't follow your fingers during a swipe, or tap back through the touchpad: Windows only reports a swipe
+  as wheel turns.
 - No menu bar tidying, Safari tools or FaceTime calls: they belong to macOS.
 - Dictation uses Windows' own speech recognition, which needs Online speech recognition turned on (Settings, Privacy
   and security, Speech) and sends what you say to Microsoft's online service to turn it into text.

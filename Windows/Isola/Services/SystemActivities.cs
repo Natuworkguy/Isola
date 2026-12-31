@@ -136,7 +136,7 @@ public sealed class SystemActivities
         {
             camera = cameraNow;
             Activities.SetPrivacy(Privacy.Camera, cameraNow);
-            if (cameraNow) Banner("\uE714", Ui.Green, "Camera in use", "The green dot stays while it is on", 2.5);
+            if (cameraNow) Banner("\uE714", Ui.Green, "Camera in use", "", 2.5);
         }
         if (micNow != microphone)
         {
@@ -151,7 +151,7 @@ public sealed class SystemActivities
                 {
                     wait.Stop();
                     if (microphone && !camera && !Activities.MicrophoneShown)
-                        Banner("\uE720", Ui.Orange, "Microphone in use", "The orange dot stays while it is on", 2.5);
+                        Banner("\uE720", Ui.Orange, "Microphone in use", "", 2.5);
                 };
                 wait.Start();
             }
@@ -211,7 +211,7 @@ public sealed class SystemActivities
         var wasOnline = online;
         (online, network) = (nowOnline, nowName);
         if (!Settings.Current.LiveNetwork) return;
-        if (wasOnline && !nowOnline) Banner("\uEB55", Ui.Red, "Offline", "The island will say when you are back");
+        if (wasOnline && !nowOnline) Banner("\uEB55", Ui.Red, "Offline", "");
         else if (!wasOnline && nowOnline) Banner("\uE701", Ui.Green, "Back online", nowName);
         else if (nowOnline) Banner("\uE701", Ui.Blue, "Now on " + nowName, "", 2.5);
     }

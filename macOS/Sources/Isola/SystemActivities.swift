@@ -88,7 +88,7 @@ final class SystemActivities {
         if camera != cameraOn {
             cameraOn = camera
             AppState.shared.setPrivacy(.camera, camera)
-            if camera { banner("video.fill", .green, "Camera in use", "The green dot stays while it is on", seconds: 2.5) }
+            if camera { banner("video.fill", .green, "Camera in use", "", seconds: 2.5) }
         }
         if microphone != microphoneOn {
             microphoneOn = microphone
@@ -98,7 +98,7 @@ final class SystemActivities {
             if microphone && !camera {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
                     guard let self, self.microphoneOn, !self.cameraOn, !AppState.shared.microphoneShown else { return }
-                    self.banner("mic.fill", .orange, "Microphone in use", "The orange dot stays while it is on",
+                    self.banner("mic.fill", .orange, "Microphone in use", "",
                                 seconds: 2.5)
                 }
             }
@@ -169,9 +169,9 @@ final class SystemActivities {
         defer { lastPath = (online, kind) }
         guard let last = lastPath, on(Prefs.liveNetwork) else { return }
         if last.online && !online {
-            banner("wifi.slash", .red, "Offline", "The island will say when you are back")
+            banner("wifi.slash", .red, "Offline", "")
         } else if !last.online && online {
-            banner(kind == "Wi-Fi" ? "wifi" : "network", .green, "Back online", "Connected over \(kind)")
+            banner(kind == "Wi-Fi" ? "wifi" : "network", .green, "Back online", kind)
         } else if online && last.kind != kind {
             banner(kind == "Wi-Fi" ? "wifi" : "network", .blue, "Now on \(kind)", "", seconds: 2.5)
         }

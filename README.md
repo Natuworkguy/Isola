@@ -100,7 +100,7 @@ run once:
 
 - **Notched MacBooks:** the island grows out of the hardware notch.
 - **iMac, Studio Display, external monitors (no notch):** a virtual island. Choose a pill attached to the top edge or
-  a capsule floating in the menu bar, in Dynamic Glass or solid black, how big it is when idle, and whether it hides
+  a capsule floating in the menu bar, in black or Dynamic Glass, how big it is when idle, and whether it hides
   until you reach for it.
 - **Several displays:** pin it to the notched or main display, or let it follow the pointer.
 
@@ -111,6 +111,11 @@ in the menu bar menu on a Mac, or the tray icon's menu on Windows). Turned off, 
 Control-Option-A (Ctrl+Alt+A on Windows), the Ring or the tray icon still opens it, and it shows for a moment when a
 tool or a ringing timer needs to tell you something. When the island shrinks or goes away, it melts back up into the
 notch or the top edge.
+
+The island moves as one piece: springs that carry on from wherever they are when you interrupt them, a cover that grows
+from the closed island into the player, and a swipe it follows under your fingers. News that fits in a few words stays
+as low as the closed island. When two things go on at once, the second gets a small bubble beside it. It follows Reduce
+Motion, Increase Contrast, Reduce Transparency and VoiceOver.
 
 - **Home:** a row of live widgets, and a pencil that arranges them right in the island. The widgets shrink with dashed
   outlines; drag them into a new order, or drag new ones up from the gallery. 26 widgets: clock, analog clock, world
@@ -182,10 +187,9 @@ notch or the top edge.
   over the music to skip tracks, or press Control-Option-A from anywhere.
 - **Full screen:** in a full-screen app, game or video the island fades away, and comes back after. Banners still
   show. One switch in Settings, Look.
-- **Look:** Dynamic Glass or solid black, in every style: floating in the menu bar or attached to the top edge.
+- **Look:** black, or Dynamic Glass, in every style: floating in the menu bar or attached to the top edge.
   Dynamic Glass blurs and takes on the colour of whatever is behind the island; on macOS 26 it is the system's own
-  `glassEffect`. A tab highlight that glides between tabs, and an ambient glow taken
-  from the album art.
+  `glassEffect`. The album art lends the open player a little of its colour.
 - **Notifications from anything:** apps and scripts can show a short banner with an `isola://notify` link. See
   [Notifications](#notifications).
 
@@ -330,7 +334,8 @@ In `macOS/Sources/Isola`:
 | `Prefs.swift` | Preference keys, defaults and option enums |
 | `AppState.swift` | Shared state and the list of tabs |
 | `NotchController.swift` | Panel placement, notch and notchless layout, pointer polling |
-| `IslandView.swift`, `IslandChrome.swift` | Island shape, glass material, tab bar, collapsed live activity |
+| `IslandView.swift`, `IslandChrome.swift` | The island and its bubble, glass material, tab bar, collapsed live activity |
+| `IslandShape.swift`, `Motion.swift` | The island's outline, and every spring and transition in one place |
 | `NowPlayingMonitor.swift`, `NowPlayingView.swift` | Media tab state and UI, AppleScript fallback |
 | `MediaRemoteStream.swift` | Bridge to the bundled adapter: stream, play/pause, skip, seek |
 | `FlashConnection.swift` | Pairing with Flash, what it plays from its event stream, and its controls |

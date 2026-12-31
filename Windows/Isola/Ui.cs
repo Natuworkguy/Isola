@@ -19,6 +19,14 @@ static class Ui
 
     public static readonly Duration Quick = new(TimeSpan.FromMilliseconds(180));
 
+    /// <summary>Animations are turned off in Windows' settings: nothing travels or bounces, things only fade.</summary>
+    public static bool Still => !SystemParameters.ClientAreaAnimation;
+
+    // Words beside the main ones, and cards and quiet buttons on the island, the same under the pointer.
+    public static double Second => SystemParameters.HighContrast ? 0.85 : 0.6;
+    public static SolidColorBrush Fill => White(SystemParameters.HighContrast ? 0.2 : 0.1);
+    public static SolidColorBrush FillHover => White(SystemParameters.HighContrast ? 0.3 : 0.16);
+
     // Segoe Fluent Icons / MDL2 code points.
     public const string Play = "", Pause = "", Previous = "", Next = "";
     public const string Volume = "", Mute = "", Brightness = "";
@@ -65,6 +73,25 @@ static class Ui
         TextAlignment = TextAlignment.Center,
     };
 
+    /// <summary>A player's symbols, filled: Play, Pause, Previous or Next. The icon font only has them as outlines.</summary>
+    public static FrameworkElement Transport(string which, double size)
+    {
+        var shape = which switch
+        {
+            Play => "M 6,4 L 20,12 L 6,20 Z",
+            Pause => "M 6,4.5 L 9,4.5 L 9,19.5 L 6,19.5 Z M 15,4.5 L 18,4.5 L 18,19.5 L 15,19.5 Z",
+            Next => "M 2.5,5.5 L 11.5,12 L 2.5,18.5 Z M 12.5,5.5 L 21.5,12 L 12.5,18.5 Z",
+            _ => "M 21.5,5.5 L 12.5,12 L 21.5,18.5 Z M 11.5,5.5 L 2.5,12 L 11.5,18.5 Z",
+        };
+        var path = new Path
+        {
+            Data = Geometry.Parse(shape), Fill = Brushes.White, Stroke = Brushes.White, StrokeThickness = 1.8, StrokeLineJoin = PenLineJoin.Round,
+        };
+        // Drawn on a 24 by 24 grid, so each symbol keeps its place in it.
+        var grid = new Canvas { Width = 24, Height = 24, Children = { path } };
+        return new Viewbox { Child = grid, Width = size, Height = size, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+    }
+
     /// <summary>A capsule button: icon and title, translucent white, brighter under the pointer.</summary>
     public static Border Pill(string glyph, string title, Action click)
     {
@@ -72,17 +99,18 @@ static class Ui
         row.Children.Add(Glyph(glyph, 11));
         row.Children.Add(new TextBlock
         {
-            Text = title, FontFamily = Text, FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = Brushes.White,
+            Text = title, FontFamily = Text, FontSize = 12, FontWeight = FontWeights.SemiBold, Foreground = Brushes.White,
             Margin = new Thickness(6, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center,
         });
         var pill = Capsule(new Border
         {
             Child = row,
-            Background = White(0.14),
-            Padding = new Thickness(10, 4, 10, 4),
+            Background = Fill,
+            Padding = new Thickness(12, 5, 12, 5),
             Cursor = Cursors.Hand,
         });
-        Hover(pill, White(0.14), White(0.24));
+        Hover(pill, Fill, FillHover);
+        Press(pill);
         pill.MouseLeftButtonUp += (_, e) => { e.Handled = true; click(); };
         return pill;
     }
@@ -92,10 +120,11 @@ static class Ui
     {
         var b = new Border
         {
-            Width = size, Height = size, CornerRadius = new CornerRadius(size / 2), Background = White(0.1),
+            Width = size, Height = size, CornerRadius = new CornerRadius(size / 2), Background = Fill,
             Child = Glyph(glyph, glyphSize, White(0.8)), Cursor = Cursors.Hand,
         };
-        Hover(b, White(0.1), White(0.22));
+        Hover(b, Fill, FillHover);
+        Press(b);
         b.MouseLeftButtonUp += (_, e) => { e.Handled = true; click(); };
         return b;
     }
@@ -118,6 +147,27 @@ static class Ui
         b.MouseLeave += (_, _) => b.Background = normal;
     }
 
+    /// <summary>A button gives under the click and springs back. Something big gives less.</summary>
+    public static void Press(FrameworkElement b, double scale = 0.9)
+    {
+        var give = new ScaleTransform(1, 1);
+        b.RenderTransformOrigin = new Point(0.5, 0.5);
+        b.RenderTransform = give;
+        void To(double to)
+        {
+            if (Still) return;
+            var move = new DoubleAnimation(to, TimeSpan.FromMilliseconds(to < 1 ? 90 : 320))
+            {
+                EasingFunction = to < 1 ? new CubicEase { EasingMode = EasingMode.EaseOut } : new BackEase { Amplitude = 0.6, EasingMode = EasingMode.EaseOut },
+            };
+            give.BeginAnimation(ScaleTransform.ScaleXProperty, move);
+            give.BeginAnimation(ScaleTransform.ScaleYProperty, move);
+        }
+        b.PreviewMouseLeftButtonDown += (_, _) => To(scale);
+        b.PreviewMouseLeftButtonUp += (_, _) => To(1);
+        b.MouseLeave += (_, _) => { if (give.ScaleX != 1) To(1); };
+    }
+
     public static void FadeTo(UIElement e, double opacity, double ms = 200)
     {
         e.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(opacity, TimeSpan.FromMilliseconds(ms))
@@ -127,31 +177,79 @@ static class Ui
         e.IsHitTestVisible = opacity > 0.01;
     }
 
-    /// <summary>A rounded rectangle with separate top and bottom radii, as the island's outline.</summary>
+    /// <summary>
+    /// The island's outline: separate top and bottom radii, with continuous corners, which start turning before a plain
+    /// arc would, as far out as there is room for.
+    /// </summary>
     public static Geometry Outline(double x, double y, double w, double h, double top, double bottom)
     {
         w = Math.Max(w, 1);
         h = Math.Max(h, 1);
-        top = Math.Min(top, Math.Min(w, h) / 2);
-        bottom = Math.Min(bottom, Math.Min(w, h) / 2);
+        top = Math.Clamp(top, 0, Math.Min(w, h) / 2);
+        bottom = Math.Clamp(bottom, 0, Math.Min(w / 2, top > 0 ? h / 2 : h));
+        var topRoom = Math.Min(w, h) / 2;
+        var bottomRoom = Math.Min(w / 2, top > 0 ? h / 2 : h);
         var g = new StreamGeometry();
         using (var c = g.Open())
         {
-            c.BeginFigure(new Point(x + top, y), true, true);
-            c.LineTo(new Point(x + w - top, y), true, false);
-            if (top > 0) c.ArcTo(new Point(x + w, y + top), new Size(top, top), 0, false, SweepDirection.Clockwise, true, false);
-            c.LineTo(new Point(x + w, y + h - bottom), true, false);
-            if (bottom > 0) c.ArcTo(new Point(x + w - bottom, y + h), new Size(bottom, bottom), 0, false, SweepDirection.Clockwise, true, false);
-            c.LineTo(new Point(x + bottom, y + h), true, false);
-            if (bottom > 0) c.ArcTo(new Point(x, y + h - bottom), new Size(bottom, bottom), 0, false, SweepDirection.Clockwise, true, false);
-            c.LineTo(new Point(x, y + top), true, false);
-            if (top > 0) c.ArcTo(new Point(x + top, y), new Size(top, top), 0, false, SweepDirection.Clockwise, true, false);
+            var first = Extent(top, topRoom);
+            c.BeginFigure(new Point(x + first, y), true, true);
+            Corner(c, new Point(x + w, y), new Vector(-1, 0), new Vector(0, 1), top, topRoom);
+            Corner(c, new Point(x + w, y + h), new Vector(0, -1), new Vector(-1, 0), bottom, bottomRoom);
+            Corner(c, new Point(x, y + h), new Vector(1, 0), new Vector(0, -1), bottom, bottomRoom);
+            Corner(c, new Point(x, y), new Vector(0, 1), new Vector(1, 0), top, topRoom);
         }
         g.Freeze();
         return g;
     }
 
-    /// <summary>Artwork, or a gradient with an icon when there is none.</summary>
+    static double Extent(double radius, double room) => Math.Max(Math.Min(radius * 1.25, room), Math.Min(radius, room));
+
+    static void Corner(StreamGeometryContext c, Point point, Vector from, Vector to, double radius, double room)
+    {
+        var extent = Extent(radius, room);
+        // The handles that put the middle of the curve where an arc of this radius has it.
+        var handle = Math.Max((radius * 2.343 - extent) / 3, 0);
+        c.LineTo(point + from * extent, true, false);
+        if (extent > 0) c.BezierTo(point + from * handle, point + to * handle, point + to * extent, true, false);
+    }
+
+    /// <summary>How the island hangs in the middle for a moment as it melts: a soft bulge under its bottom edge.</summary>
+    public static Geometry Bulge(double left, double right, double y, double sag)
+    {
+        var middle = (left + right) / 2;
+        var reach = (right - left) / 2 * 0.45;
+        var g = new StreamGeometry();
+        using (var c = g.Open())
+        {
+            c.BeginFigure(new Point(left, y - 0.5), true, true);
+            c.LineTo(new Point(right, y - 0.5), false, false);
+            c.BezierTo(new Point(right - reach, y), new Point(middle + reach, y + sag), new Point(middle, y + sag), false, true);
+            c.BezierTo(new Point(middle - reach, y + sag), new Point(left + reach, y), new Point(left, y), false, true);
+        }
+        g.Freeze();
+        return g;
+    }
+
+    /// <summary>The two flares where the island meets the top edge of the screen, as if poured from it.</summary>
+    public static Geometry Shoulders(double x, double y, double w, double size)
+    {
+        var g = new StreamGeometry();
+        using (var c = g.Open())
+        {
+            foreach (var (edge, way) in new[] { (x, -1.0), (x + w, 1.0) })
+            {
+                c.BeginFigure(new Point(edge - way * 0.5, y), true, true);
+                c.LineTo(new Point(edge + way * size, y), false, false);
+                c.BezierTo(new Point(edge + way * size * 0.4477, y), new Point(edge, y + size * 0.4477), new Point(edge, y + size), false, true);
+                c.LineTo(new Point(edge - way * 0.5, y + size), false, false);
+            }
+        }
+        g.Freeze();
+        return g;
+    }
+
+    /// <summary>Artwork, or an icon on grey when there is none.</summary>
     public static Border Artwork(ImageSource? image, double size, double radius, string glyph = Music)
     {
         var border = new Border
@@ -162,10 +260,29 @@ static class Ui
             border.Background = new ImageBrush(image) { Stretch = Stretch.UniformToFill };
         else
         {
-            border.Background = new LinearGradientBrush(Rgb(255, 55, 95), Rgb(94, 92, 230), 45);
+            border.Background = Placeholder;
             border.Child = Glyph(glyph, size * 0.4, White(0.9));
         }
         return border;
+    }
+
+    public static readonly SolidColorBrush Placeholder = Brush(Rgb(58, 58, 60));
+
+    /// <summary>The round icon at the start of a banner or a card: the tint on a little of itself.</summary>
+    public static Border Disc(UIElement child, Color tint, double size = 36) => new()
+    {
+        Width = size, Height = size, CornerRadius = new CornerRadius(size / 2), Child = child,
+        Background = Brush(Rgb(tint.R, tint.G, tint.B, 56)), VerticalAlignment = VerticalAlignment.Center,
+    };
+
+    /// <summary>How wide TEXT is in the interface's font.</summary>
+    public static double Measure(string text, double size, FontWeight weight)
+    {
+        if (text.Length == 0) return 0;
+        var label = Label(text, size, weight);
+        label.TextTrimming = TextTrimming.None;
+        label.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        return Math.Ceiling(label.DesiredSize.Width);
     }
 
     public static DropShadowEffect Glow(Color color, double radius, double opacity) => new()
@@ -173,7 +290,7 @@ static class Ui
         Color = color, BlurRadius = radius, ShadowDepth = 0, Opacity = opacity,
     };
 
-    /// <summary>The average colour of an image, lifted so it reads on black: the tint for the glow and equaliser.</summary>
+    /// <summary>The average colour of an image, lifted so it reads on black: the tint for the light and equaliser.</summary>
     public static Color VibrantColor(ImageSource? image)
     {
         if (image is not System.Windows.Media.Imaging.BitmapSource bitmap) return Rgb(180, 180, 180);
