@@ -13,7 +13,13 @@ final class NotchController {
     private let panel: NotchPanel
     private let defaults = UserDefaults.standard
     private var cancellables = Set<AnyCancellable>()
+    /// Runs only while the pointer has something to be followed for.
     private var pollTimer: Timer?
+    private var idleTimer: Timer?
+    private var pointerMonitors: [Any] = []
+    private var followUntil = Date.distantPast
+    private var lastPoint = NSPoint.zero
+    private var mediaLeaving: DispatchWorkItem?
     private var collapseAt: Date?
     private var hoverSince: Date?
     private var currentScreen: NSScreen?
@@ -79,6 +85,7 @@ final class NotchController {
     func show() {
         refresh(immediate: true)
         panel.orderFrontRegardless()
+        state.fit = { [weak self] in self?.fit() }
 
         state.$isExpanded.combineLatest(state.$hasLiveActivity)
             .receive(on: DispatchQueue.main)
@@ -114,11 +121,15 @@ final class NotchController {
             .sink { [weak self] _ in self?.refresh(immediate: false) }
             .store(in: &cancellables)
 
-        state.nowPlaying.$isPlaying.combineLatest(state.$activities, state.$privacy)
+        state.nowPlaying.$isPlaying
+            .removeDuplicates()
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] playing, activities, privacy in
-                self?.state.hasLiveActivity = playing || !activities.isEmpty || !privacy.isEmpty
-            }
+            .sink { [weak self] playing in self?.showMedia(playing) }
+            .store(in: &cancellables)
+
+        state.$mediaShown.combineLatest(state.$activities, state.$privacy)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _, _, _ in self?.fit() }
             .store(in: &cancellables)
 
         state.$peekID.combineLatest(state.$activities)
@@ -141,7 +152,10 @@ final class NotchController {
             guard let self else { return event }
             // Only the island's own: a scroll in Settings, or any other of Isola's windows, is that window's to
             // scroll, not a swipe that opens the island.
-            guard event.window === self.panel, self.pointerOnIsland() else { return event }
+            guard event.window === self.panel, self.pointerOnIsland() else {
+                self.letGo()
+                return event
+            }
             return self.handleScroll(event) ? nil : event
         }
         // Scrolls next to the island go to the app underneath, so they are watched from outside too: set to open by
@@ -153,9 +167,78 @@ final class NotchController {
             _ = self.handleScroll(event)
         }
 
-        let timer = Timer(timeInterval: 1.0 / 30.0, repeats: true) { [weak self] _ in self?.tick() }
+        watchPointer()
+    }
+
+    private func fit() {
+        let live = state.mediaShown || !state.activities.isEmpty || !state.privacy.isEmpty
+        if state.hasLiveActivity != live { state.hasLiveActivity = live }
+        refresh(immediate: false)
+    }
+
+    /// What plays keeps its place for a few seconds after it stops, its bars settled, then melts away.
+    private func showMedia(_ playing: Bool) {
+        mediaLeaving?.cancel()
+        if playing {
+            state.mediaShown = true
+            fit()
+            return
+        }
+        guard state.mediaShown else { return }
+        let leave = DispatchWorkItem { [weak self] in
+            self?.state.mediaShown = false
+            self?.fit()
+        }
+        mediaLeaving = leave
+        DispatchQueue.main.asyncAfter(deadline: .now() + (state.nowPlaying.hasTrack ? 3 : 0.4), execute: leave)
+    }
+
+    // MARK: Watching the pointer
+
+    /// Closely while there is something to follow, and five times a second otherwise, only to see whether it has moved.
+    private func watchPointer() {
+        panel.acceptsMouseMovedEvents = true
+        let moves: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDown, .leftMouseUp, .leftMouseDragged]
+        pointerMonitors = [
+            NSEvent.addGlobalMonitorForEvents(matching: moves) { [weak self] _ in self?.follow() },
+            NSEvent.addLocalMonitorForEvents(matching: moves) { [weak self] event in
+                self?.follow()
+                return event
+            },
+        ].compactMap { $0 }
+        let idle = Timer(timeInterval: 0.2, repeats: true) { [weak self] _ in
+            guard let self, self.pollTimer == nil else { return }
+            if NSEvent.mouseLocation != self.lastPoint || Date().timeIntervalSince(self.lastFullScreenCheck) > 1 {
+                self.follow(for: NSEvent.mouseLocation == self.lastPoint ? 0 : 1)
+            }
+        }
+        idle.tolerance = 0.05
+        RunLoop.main.add(idle, forMode: .common)
+        idleTimer = idle
+        follow()
+    }
+
+    private func follow(for seconds: TimeInterval = 1) {
+        followUntil = max(followUntil, Date().addingTimeInterval(seconds))
+        guard pollTimer == nil else { return }
+        let timer = Timer(timeInterval: 1.0 / 30.0, repeats: true) { [weak self] _ in self?.look() }
         RunLoop.main.add(timer, forMode: .common)
         pollTimer = timer
+        look()
+    }
+
+    private func look() {
+        let point = NSEvent.mouseLocation
+        if point != lastPoint {
+            lastPoint = point
+            followUntil = Date().addingTimeInterval(1)
+        }
+        tick()
+        // Open, being hovered or being dragged to, it is still waiting for something.
+        if Date() > followUntil, !state.isExpanded, hoverSince == nil, !buttonDown {
+            pollTimer?.invalidate()
+            pollTimer = nil
+        }
     }
 
     private func hasNotch(_ screen: NSScreen) -> Bool {
@@ -211,19 +294,22 @@ final class NotchController {
             let topGap = CGFloat(defaults.double(forKey: Prefs.floatingGap))
             let overhang = CGFloat(defaults.double(forKey: Prefs.menuOverhang))
             let height = (floating && menuBar > 0) ? max(menuBar - topGap + overhang, 18) : idleHeight
-            let width = hudActive ? max(idleWidth, 220) : (activity ? max(idleWidth, ears + 70) : idleWidth)
+            let width = hudActive ? max(idleWidth, 200) : (activity ? max(idleWidth, ears + 70) : idleWidth)
             collapsed = CGSize(width: width, height: height)
         }
 
         let bannerActive = state.banner != nil
         let inset = hardware ? collapsed.height : 0
         let shown: CGSize
-        if let banner = state.banner {
-            let buttons = (banner.action == nil ? 0 : 1) + (banner.secondAction == nil ? 0 : 1)
-            shown = CGSize(width: max(collapsed.width, buttons > 1 ? 440 : (buttons == 1 ? 380 : 340)),
-                           height: inset + AppState.bannerContentHeight)
+        if let banner = state.banner, let words = banner.status {
+            // Beside the notch each side is as wide as the wider, to keep it in the middle.
+            let sides = BannerView.statusSides(words, notch: hardware)
+            let width = hardware ? notchWidth + max(sides.left, sides.right) * 2 : max(sides.left + sides.right, 200)
+            shown = CGSize(width: max(collapsed.width, width), height: collapsed.height)
+        } else if let banner = state.banner {
+            shown = CGSize(width: max(collapsed.width, banner.width), height: inset + AppState.bannerContentHeight)
         } else if let peeked = state.peekedActivity {
-            shown = CGSize(width: max(collapsed.width, 400), height: inset + ActivityCard.height(for: peeked))
+            shown = CGSize(width: max(collapsed.width, ActivityCard.width), height: inset + ActivityCard.height(for: peeked))
         } else {
             shown = collapsed
         }
@@ -237,15 +323,16 @@ final class NotchController {
         // Shrinking or going away, the closed island melts back into the notch (IslandView draws it).
         let old = state.collapsedSize
         let shrank = shown.width < old.width - 1 || shown.height < old.height - 1
-        state.contentTopInset = hardware ? collapsed.height + 2 : (floating ? 14 : idleHeight + 4)
+        state.contentTopInset = hardware ? collapsed.height + 2 : 14
         // With nothing to show, Apple's island is the one to see.
         let nothing = !activity && !hudActive && !bannerActive && state.peekedActivity == nil
         let hidden = (!hardware && hideIdle || ActivitiesOnly.on || !islandOn || apple && nothing)
             && !activity && !bannerActive && !hudActive && state.peekID == nil
         if !state.isExpanded, state.arrived, shrank || (hidden && !state.hiddenWhenIdle) { state.meltTrigger += 1 }
+        state.shrinking = shrank
         state.collapsedSize = shown
         state.hiddenWhenIdle = hidden
-        state.useGlass = IslandMaterial(rawValue: defaults.string(forKey: Prefs.material) ?? "") != .solid
+        state.useGlass = IslandMaterial(rawValue: defaults.string(forKey: Prefs.material) ?? "") == .glass
         state.tintFromArt = defaults.bool(forKey: Prefs.artTint)
 
         let enabled = IslandTab.allCases.filter { defaults.bool(forKey: $0.prefKey) }
@@ -257,10 +344,18 @@ final class NotchController {
 
     private func islandRect(expanded: Bool) -> NSRect {
         let screen = currentScreen ?? pickScreen()
-        let size = expanded ? AppState.expandedSize : state.collapsedSize
+        let size = expanded ? state.expandedSize : state.collapsedSize
         let top = screen.frame.maxY - (state.isFloating ? floatingGap : 0)
         return NSRect(x: screen.frame.midX - size.width / 2, y: top - size.height,
                       width: size.width, height: size.height)
+    }
+
+    /// The bubble beside the closed island, or nothing.
+    private func bubbleRect() -> NSRect {
+        guard !state.isExpanded, state.banner == nil, state.peekID == nil, state.hud == nil, state.bubble != nil else { return .zero }
+        let island = islandRect(expanded: false)
+        // One showing time is wider than it is tall.
+        return NSRect(x: island.maxX + AppState.bubbleGap, y: island.minY, width: state.bubbleDiameter + 30, height: island.height)
     }
 
     /// One fixed size that holds every state of the island and its shadow. Resizing the window while SwiftUI
@@ -269,8 +364,8 @@ final class NotchController {
     private func panelRect() -> NSRect {
         let screen = currentScreen ?? pickScreen()
         let reach = AppState.maxShadowReach
-        let width = AppState.expandedSize.width + reach * 2
-        let height = AppState.expandedSize.height + reach
+        let width = AppState.largestOpen.width + reach * 2
+        let height = AppState.largestOpen.height + reach
         let top = screen.frame.maxY - (state.isFloating ? floatingGap : 0)
         return NSRect(x: screen.frame.midX - width / 2, y: top - height, width: width, height: height)
     }
@@ -328,7 +423,7 @@ extension NotchController {
         let interactive = state.isExpanded
             ? islandRect(expanded: true).insetBy(dx: -4, dy: -4)
             : islandRect(expanded: false).insetBy(dx: -12, dy: -12)
-        let passThrough = clicksThrough || !interactive.contains(point)
+        let passThrough = (clicksThrough || !interactive.contains(point)) && !bubbleRect().contains(point)
         if panel.ignoresMouseEvents != passThrough { panel.ignoresMouseEvents = passThrough }
 
         if !state.isExpanded,
@@ -347,6 +442,7 @@ extension NotchController {
 
     private func handleOpenIsland(_ point: NSPoint) {
         hoverSince = nil
+        if state.near { state.near = false }
         let zone = islandRect(expanded: true).insetBy(dx: -24, dy: -24)
         if state.heldOpen {
             // Opened from the keyboard: normal hover rules start once the pointer has been there.
@@ -359,7 +455,7 @@ extension NotchController {
         } else if let at = collapseAt {
             if Date() >= at {
                 collapseAt = nil
-                withAnimation { state.isExpanded = false }
+                state.isExpanded = false
             }
         } else {
             collapseAt = Date().addingTimeInterval(0.35)
@@ -369,13 +465,20 @@ extension NotchController {
     private func handleClosedIsland(_ point: NSPoint) {
         collapseAt = nil
         let hot = islandRect(expanded: false).insetBy(dx: -12, dy: -12)
-        guard hot.contains(point) else {
+        let onBubble = bubbleRect().contains(point)
+        guard hot.contains(point), !onBubble else {
             hoverSince = nil
             hoverBlocked = false
+            state.peekIsByHand = false
+            if state.near { state.near = false }
             return
         }
+        // It swells to meet the pointer where a click or a hover would do something.
+        let meets = IslandFeature.on && !ActivitiesOnly.on && !clicksThrough && state.banner == nil && state.peekID == nil
+            && closedArea().contains(point)
+        if state.near != meets { state.near = meets }
         // With the island off, it never opens from the pointer: only from the keyboard shortcut or the Ring.
-        guard !hoverBlocked, IslandFeature.on else { return }
+        guard !hoverBlocked, !state.peekIsByHand, IslandFeature.on else { return }
 
         if NSEvent.pressedMouseButtons & 1 != 0 {
             if defaults.bool(forKey: Prefs.expandOnFileDrag), draggingFiles() { open(tab: .tray) }
@@ -399,7 +502,7 @@ extension NotchController {
         let hide = wanted && state.banner == nil
         guard hide != (panel.alphaValue < 0.5) || wanted != fullScreenHidden else { return }
         fullScreenHidden = wanted
-        if wanted && state.isExpanded && !state.isPinned { withAnimation { state.isExpanded = false } }
+        if wanted && state.isExpanded && !state.isPinned { state.isExpanded = false }
         NSAnimationContext.runAnimationGroup { context in
             context.duration = 0.35
             panel.animator().alphaValue = hide ? 0 : 1
@@ -458,7 +561,7 @@ extension NotchController {
         hoverSince = nil
         guard !ActivitiesOnly.on else { return }
         if let tab, state.enabledTabs.contains(tab) { state.tab = tab }
-        withAnimation { state.isExpanded = true }
+        state.isExpanded = true
         if defaults.bool(forKey: Prefs.haptics) {
             NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
         }
@@ -469,7 +572,7 @@ extension NotchController {
         guard !ActivitiesOnly.on else { return }
         if state.isExpanded {
             state.heldOpen = false
-            withAnimation { state.isExpanded = false }
+            state.isExpanded = false
         } else {
             state.heldOpen = true
             open(tab: nil)
@@ -477,12 +580,17 @@ extension NotchController {
     }
 
     /// Trackpad swipes on the island: two fingers down opens it, up (on its top edge) closes it, and sideways skips
-    /// to the next or previous track while music plays. A mouse wheel works too. Set to open by scrolling, a scroll
-    /// either way opens it, gestures or not. True when the swipe was used.
+    /// to the next or previous track while music plays. The island goes with the fingers until it goes by itself, and
+    /// springs back if they let go first. A mouse wheel works too. Set to open by scrolling, a scroll either way opens
+    /// it, gestures or not. True when the swipe was used.
     fileprivate func handleScroll(_ event: NSEvent) -> Bool {
         let gestures = defaults.bool(forKey: Prefs.gestures)
         let scrollOpens = !state.isExpanded && OpenWith.current == .scroll
         guard IslandFeature.on || state.isExpanded, gestures || scrollOpens, event.momentumPhase.isEmpty else { return false }
+        if event.phase == .ended || event.phase == .cancelled {
+            letGo()
+            return false
+        }
         if event.phase == .began || Date().timeIntervalSince(lastScroll) > 0.35 {
             swipe = .zero
             swipeFired = false
@@ -496,16 +604,26 @@ extension NotchController {
         guard !swipeFired else { return false }
         let vertical = abs(swipe.y) > abs(swipe.x)
         let media = state.nowPlaying
+        // Fingers on a trackpad drag it along, less and less the further they go; a wheel only clicks.
+        let dragging = event.hasPreciseScrollingDeltas && !Motion.reduced
         if !state.isExpanded {
-            if vertical && (swipe.y > 24 || scrollOpens && swipe.y < -24) {
+            if vertical, swipe.y < -16, state.banner != nil || state.peekID != nil {
+                // Up on a banner or a card puts it away.
                 swipeFired = true
+                hoverBlocked = true
+                state.banner != nil ? state.dismissBanner() : state.dismissPeek()
+                return true
+            }
+            if vertical && (swipe.y > 32 || scrollOpens && swipe.y < -24) {
+                swipeFired = true
+                state.pull = 0
                 open(tab: nil)
                 return true
             }
-            if gestures && !vertical && abs(swipe.x) > 40 && media.isPlaying {
-                swipeFired = true
-                swipe.x < 0 ? media.next() : media.previous()
-                return true
+            if gestures && !vertical && abs(swipe.x) > 40 && media.isPlaying { return skip(media) }
+            if dragging {
+                state.pull = vertical ? Self.give(max(swipe.y, 0), 32) : 0
+                state.nudge = !vertical && media.isPlaying ? Self.give(swipe.x, 40) * 10 : 0
             }
             return false
         }
@@ -515,15 +633,40 @@ extension NotchController {
             swipeFired = true
             hoverBlocked = true
             state.heldOpen = false
-            withAnimation { state.isExpanded = false }
+            state.pull = 0
+            state.isExpanded = false
             return true
         }
-        if !vertical && abs(swipe.x) > 40 && state.tab == .media && media.hasTrack {
-            swipeFired = true
-            swipe.x < 0 ? media.next() : media.previous()
-            return true
+        let playerUp = state.tab == .media && media.hasTrack
+        if !vertical && abs(swipe.x) > 40 && playerUp { return skip(media) }
+        if dragging {
+            state.pull = vertical && onTopEdge && !state.isPinned && !state.editingHome ? Self.give(min(swipe.y, 0), 30) : 0
+            state.nudge = !vertical && playerUp ? Self.give(swipe.x, 40) * 16 : 0
         }
         return false
+    }
+
+    /// How far something held gives for a PULL of so many points, -1 to 1: freely at first, then hardly at all.
+    private static func give(_ pull: CGFloat, _ reach: CGFloat) -> CGFloat {
+        (1 - exp(-abs(pull) / reach)) * (pull < 0 ? -1 : 1)
+    }
+
+    private func skip(_ media: NowPlayingMonitor) -> Bool {
+        swipeFired = true
+        swipe.x < 0 ? media.next() : media.previous()
+        if defaults.bool(forKey: Prefs.haptics) {
+            NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+        }
+        letGo()
+        return true
+    }
+
+    private func letGo() {
+        guard state.pull != 0 || state.nudge != 0 else { return }
+        withAnimation(Motion.settle) {
+            state.pull = 0
+            state.nudge = 0
+        }
     }
 
     /// The drag pasteboard keeps whatever was dragged last, so a file drag only counts if the pasteboard changed

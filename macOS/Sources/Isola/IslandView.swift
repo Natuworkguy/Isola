@@ -1,216 +1,356 @@
 import SwiftUI
 
+/// What the island is showing. Its shape moves from one to the next, and the content changes over inside it.
+private enum Stage: Equatable {
+    case open, banner(UUID), card(String), level, closed
+}
+
 struct IslandView: View {
     @EnvironmentObject var state: AppState
+    @Environment(\.accessibilityReduceTransparency) private var opaque
+    @Environment(\.colorSchemeContrast) private var contrast
+    /// How far the middle of the bottom edge hangs, while it melts.
+    @State private var sag: CGFloat = 0
+    @StateObject private var flight = ArtFlight()
+
+    private var peeked: LiveActivity? {
+        state.isExpanded || state.banner != nil ? nil : state.peekedActivity
+    }
+
+    private var stage: Stage {
+        if state.isExpanded { return .open }
+        if let banner = state.banner { return .banner(banner.id) }
+        if let peeked { return .card(peeked.id) }
+        return state.hud != nil ? .level : .closed
+    }
 
     var body: some View {
-        let size = state.currentSize
         let floating = state.isFloating
-        let peeked = state.isExpanded || state.banner != nil ? nil : state.peekedActivity
-        let hasBanner = (state.banner != nil || peeked != nil) && !state.isExpanded
-        let radius: CGFloat = state.isExpanded ? 36 : (hasBanner ? 26 : (floating ? size.height / 2 : 12))
-        let topRadius: CGFloat = floating ? radius : 0
-        let shape = UnevenRoundedRectangle(
-            topLeadingRadius: topRadius,
-            bottomLeadingRadius: radius,
-            bottomTrailingRadius: radius,
-            topTrailingRadius: topRadius,
-            style: .continuous
-        )
-        // Glass in every style, floating or attached to the top edge. Only around a MacBook's camera notch does the
-        // closed island stay black, so it blends with the notch itself.
-        let glassOn = state.useGlass && (state.isExpanded || hasBanner || !state.onHardwareNotch)
-        let showRim = state.isExpanded || floating || hasBanner || glassOn
-        let shadow = AppState.shadow(expanded: state.isExpanded || hasBanner, floating: floating || glassOn)
-        // Attached to the top edge, the island's top is the edge of the screen. The glass is drawn taller so its
-        // edge highlights fall above the screen, and the rim leaves the top edge out, so neither marks the corners.
-        let bleed: CGFloat = floating ? 0 : 40
-        let hidden = state.hiddenWhenIdle && !state.isExpanded
+        // Out of sight: idle and set to hide, or not down yet at launch. It draws up into the top edge.
+        let away = !state.arrived || state.hiddenWhenIdle && !state.isExpanded
+        let size = away ? CGSize(width: state.collapsedSize.width * 0.5, height: floating ? 8 : 0) : livingSize
+        let tall = state.isExpanded || state.banner?.status == nil && state.banner != nil || peeked != nil
+        let radius: CGFloat = state.isExpanded ? AppState.openRadius
+            : (tall ? AppState.cardRadius : (floating ? size.height / 2 : min(size.height * 0.42, 13)))
+        let shape = IslandShape(top: floating ? radius : 0, bottom: radius,
+                                shoulder: floating ? 0 : (state.isExpanded ? 14 : (tall ? 10 : 6)), sag: sag)
+        // Black, like the hardware it belongs to, or glass if that's chosen. Around a camera notch the closed island is
+        // black either way, to be one with the notch.
+        let glass = state.useGlass && !opaque && (tall || !state.onHardwareNotch)
+        let shadow = AppState.shadow(expanded: tall, floating: floating || glass)
 
         ZStack(alignment: .top) {
-            Color.black.opacity(glassOn ? 0 : 1)
-            AmbientGlow(monitor: state.nowPlaying, active: state.isExpanded && state.tintFromArt)
-
-            if state.isExpanded {
-                ExpandedView()
-                    .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .top)))
-            } else if let banner = state.banner {
-                BannerView(banner: banner, topInset: state.bannerInset)
-                    .transition(.opacity)
-            } else if let peeked {
-                ActivityCard(activity: peeked, topInset: state.bannerInset)
-                    .transition(.opacity)
-            } else if let hud = state.hud {
-                HUDView(hud: hud, notchGap: state.notchGap)
-                    .transition(.opacity)
-            } else {
-                CollapsedView(monitor: state.nowPlaying)
-                    .transition(.opacity)
+            island(size: size, shape: shape, glass: glass, shadow: shadow, rim: rim(glass: glass, tall: tall))
+                .animation(.easeOut(duration: 0.12).delay(away ? 0.26 : 0)) { $0.opacity(away ? 0 : 1) }
+                .offset(y: away && floating ? -16 : 0)
+                .animation(away ? Motion.close : Motion.open, value: away)
+            if let item = state.bubble, stage == .closed, !away {
+                BubbleView(item: item, diameter: state.bubbleDiameter, monitor: state.nowPlaying)
+                    .offset(x: state.collapsedSize.width / 2 + AppState.bubbleGap + state.bubbleDiameter / 2,
+                            y: (state.collapsedSize.height - state.bubbleDiameter) / 2)
+                    .transition(.split(state.bubbleDiameter))
+                    .id(item.id)
             }
         }
-        .frame(width: size.width, height: size.height)
-        .background(alignment: .top) {
-            LiquidGlassLayer(shape: shape)
-                .frame(width: size.width, height: size.height + bleed)
-                .offset(y: -bleed)
-                .opacity(glassOn ? 1 : 0)
+        .animation(state.shrinking ? Motion.close : Motion.open, value: state.collapsedSize)
+        .animation(Motion.settle, value: state.bubble?.id)
+        .animation(Motion.settle, value: stage)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .onChange(of: state.meltTrigger) { melt() }
+        .onChange(of: state.isExpanded) { _, open in flight.fly(opening: open, state: state) }
+    }
+
+    /// The size it is at rest, give or take the pointer: it swells a little as the pointer arrives, and follows the
+    /// fingers as they pull it open or push it shut.
+    private var livingSize: CGSize {
+        var size = state.currentSize
+        if state.isExpanded {
+            size.width += state.pull * 18
+            size.height += state.pull * 34
+        } else {
+            size.width += state.pull * 44 + (state.near ? 8 : 0)
+            size.height += state.pull * 26 + (state.near ? 2 : 0)
+        }
+        return size
+    }
+
+    private func rim(glass: Bool, tall: Bool) -> Double {
+        if contrast == .increased { return 0.55 }
+        if glass { return 0 }
+        // The key line that tells black from a dark window behind it. Around a notch there is nothing to tell apart.
+        return tall || state.isFloating ? 0.12 : 0
+    }
+
+    private func island(size: CGSize, shape: IslandShape, glass: Bool,
+                        shadow: (opacity: Double, radius: CGFloat, y: CGFloat), rim: Double) -> some View {
+        ZStack(alignment: .top) {
+            ArtGlow(monitor: state.nowPlaying, active: state.isExpanded && state.tintFromArt)
+                .frame(width: state.expandedSize.width, height: state.expandedSize.height)
+            content
+                .offset(x: state.nudge)
+            if let picture = flight.picture {
+                FlyingArt(progress: flight.progress, from: flight.ear, to: flight.player, image: picture)
+            }
+        }
+        .frame(width: max(size.width, 0), height: max(size.height, 0), alignment: .top)
+        .background {
+            if glass { GlassLayer(shape: shape) } else { shape.fill(Color.black) }
         }
         .clipShape(shape)
-        .overlay(
-            shape
-                .strokeBorder(
-                    LinearGradient(
-                        colors: [.white.opacity(glassOn ? 0.55 : 0.16), .white.opacity(0.04), .white.opacity(glassOn ? 0.2 : 0.07)],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    ),
-                    lineWidth: 1
-                )
-                .mask(alignment: .top) { Rectangle().padding(.top, floating ? 0 : 1.5) }
-                .opacity(showRim ? 1 : 0)
-        )
-        .background(
-            // Drawn only outside the island. A plain .shadow also showed through the translucent glass.
+        .overlay { shape.stroke(Color.white.opacity(rim), lineWidth: 2).clipShape(shape).allowsHitTesting(false) }
+        .background {
+            // Drawn only outside the island, or it would show through the glass.
             shape.fill(Color.black)
                 .shadow(color: .black.opacity(shadow.opacity), radius: shadow.radius, y: shadow.y)
                 .clipShape(OutsideShape(inner: shape), style: FillStyle(eoFill: true))
                 .allowsHitTesting(false)
-        )
-        // Shrinking or going away, the island melts: it sags, a drop hangs from its middle, and it all draws back up
-        // into the notch.
-        .keyframeAnimator(initialValue: Melt(), trigger: state.meltTrigger) { content, melt in
-            content
-                .scaleEffect(x: melt.squeeze, y: melt.sag, anchor: .top)
-                .overlay(alignment: .bottom) {
-                    Droplet()
-                        .fill(Color.black.opacity(glassOn ? 0.6 : 1))
-                        .frame(width: 22, height: melt.drip)
-                        .scaleEffect(x: melt.squeeze, y: 1, anchor: .top)
-                        .offset(y: size.height * (melt.sag - 1))
-                        .alignmentGuide(.bottom) { $0[.top] }
-                        .opacity(melt.drip > 0.5 ? 1 : 0)
-                        .allowsHitTesting(false)
-                }
-        } keyframes: { _ in
-            KeyframeTrack(\.sag) {
-                CubicKeyframe(1.08, duration: 0.16)
-                CubicKeyframe(0.9, duration: 0.2)
-                SpringKeyframe(1, duration: 0.38)
-            }
-            KeyframeTrack(\.squeeze) {
-                CubicKeyframe(0.95, duration: 0.16)
-                CubicKeyframe(1.02, duration: 0.2)
-                SpringKeyframe(1, duration: 0.38)
-            }
-            KeyframeTrack(\.drip) {
-                CubicKeyframe(16, duration: 0.22)
-                CubicKeyframe(0, duration: 0.2)
-            }
         }
-        // Gone, it has drawn up into the top edge rather than faded where it was.
-        .scaleEffect(x: hidden ? 0.55 : 1, y: hidden ? 0.04 : 1, anchor: .top)
-        .opacity(hidden ? 0 : 1)
-        // At launch the island waits above the top edge of the screen, then slides down into place.
-        .offset(y: state.arrived ? 0 : -(size.height + AppState.maxShadowReach))
         .contentShape(shape)
-        .onTapGesture {
-            // A tap on a banner or card puts it away. A tap on an activity with steps shows its card; anywhere else
-            // opens the island, unless clicks are turned off (then they go through it, and never get here).
-            if state.banner != nil && !state.isExpanded {
-                state.dismissBanner()
-            } else if peeked != nil {
-                state.dismissPeek()
-            } else if !state.isExpanded, let activity = state.compactActivity, !activity.steps.isEmpty {
-                state.peekActivity(activity.id, for: 8)
-            } else if !state.isExpanded, OpenWith.clickOpens, !ActivitiesOnly.on, IslandFeature.on {
-                state.isExpanded = true
-            }
+        .onTapGesture(perform: tap)
+        .animation(Motion.touch, value: state.near)
+        .animation(state.isExpanded ? Motion.open : Motion.close, value: state.isExpanded)
+        .animation(.easeInOut(duration: 0.3), value: glass)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Isola")
+        .accessibilityAction(named: state.isExpanded ? "Close" : "Open") {
+            guard !ActivitiesOnly.on, IslandFeature.on || state.isExpanded else { return }
+            state.heldOpen = !state.isExpanded
+            state.isExpanded.toggle()
         }
-        .animation(.spring(response: 0.5, dampingFraction: 0.8), value: state.banner)
-        .animation(.spring(response: 0.5, dampingFraction: 0.8), value: state.peekID)
-        .animation(.spring(response: 0.5, dampingFraction: 0.8), value: state.isExpanded)
-        .animation(.spring(response: 0.5, dampingFraction: 0.8), value: state.collapsedSize)
-        .animation(.easeInOut(duration: 0.3), value: glassOn)
-        .animation(hidden ? .timingCurve(0.55, 0, 0.75, 0.3, duration: 0.42).delay(0.14)
-                          : .spring(response: 0.45, dampingFraction: 0.8), value: hidden)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+
+    /// Each kind of content is laid out at the size it ends up, and the shape uncovers it: nothing inside squeezes or
+    /// wraps again while the island moves. The closed island's two ends are the exception. They ride its edges.
+    @ViewBuilder private var content: some View {
+        switch stage {
+        case .open:
+            ExpandedView()
+                .frame(width: state.expandedSize.width, height: state.expandedSize.height)
+                .transition(.focus())
+        case .banner:
+            if let banner = state.banner {
+                BannerView(banner: banner, topInset: state.bannerInset, notchGap: state.notchGap)
+                    .frame(width: state.collapsedSize.width, height: state.collapsedSize.height)
+                    .id(banner.id)
+                    .transition(.focus())
+            }
+        case .card:
+            if let peeked {
+                ActivityCard(activity: peeked, topInset: state.bannerInset)
+                    .frame(width: state.collapsedSize.width)
+                    .transition(.focus())
+            }
+        case .level:
+            if let hud = state.hud {
+                HUDView(hud: hud, notchGap: state.notchGap)
+                    .transition(.focus(scale: 0.96, anchor: .center))
+            }
+        case .closed:
+            CollapsedView(monitor: state.nowPlaying, artAway: flight.picture != nil)
+                .transition(.focus(scale: 0.96, anchor: .center))
+        }
+    }
+
+    /// A tap on a banner or card puts it away. A tap on an activity with steps shows its card; anywhere else opens the
+    /// island, unless clicks are turned off (then they go through it, and never get here).
+    private func tap() {
+        if state.isExpanded { return }
+        if state.banner != nil {
+            state.dismissBanner()
+        } else if peeked != nil {
+            state.dismissPeek()
+        } else if let activity = state.compactActivity, !activity.steps.isEmpty {
+            state.peekByHand(activity.id)
+        } else if OpenWith.clickOpens, !ActivitiesOnly.on, IslandFeature.on {
+            state.isExpanded = true
+        }
+    }
+
+    /// Shrinking or going away, the island melts: its middle hangs for a moment, as if it were wet, and the rest draws
+    /// it back up into the notch.
+    private func melt() {
+        guard !Motion.reduced else { return }
+        withAnimation(.easeOut(duration: 0.14)) { sag = 9 }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+            withAnimation(.spring(duration: 0.5, bounce: 0.3)) { sag = 0 }
+        }
     }
 }
 
-/// How far into its melt the island is: SAG stretches it down, SQUEEZE narrows it, DRIP is the drop's length.
-struct Melt {
-    var sag: CGFloat = 1
-    var squeeze: CGFloat = 1
-    var drip: CGFloat = 0
-}
+// MARK: Two at once
 
-/// A drop hanging from the island's bottom edge: wide where it joins, round at the end.
-struct Droplet: Shape {
-    func path(in rect: CGRect) -> Path {
-        let w = rect.width, h = rect.height, cx = rect.midX
-        let r = min(w * 0.3, h / 2)
-        var path = Path()
-        path.move(to: CGPoint(x: rect.minX, y: rect.minY))
-        path.addQuadCurve(to: CGPoint(x: cx - r, y: h - r), control: CGPoint(x: cx - r * 0.7, y: rect.minY))
-        path.addQuadCurve(to: CGPoint(x: cx, y: h), control: CGPoint(x: cx - r, y: h))
-        path.addQuadCurve(to: CGPoint(x: cx + r, y: h - r), control: CGPoint(x: cx + r, y: h))
-        path.addQuadCurve(to: CGPoint(x: rect.maxX, y: rect.minY), control: CGPoint(x: cx + r * 0.7, y: rect.minY))
-        path.closeSubpath()
-        return path
-    }
-}
-
-/// Everything around the island, so its shadow can be clipped to the outside.
-struct OutsideShape: Shape {
-    var inner: UnevenRoundedRectangle
-
-    var animatableData: UnevenRoundedRectangle.AnimatableData {
-        get { inner.animatableData }
-        set { inner.animatableData = newValue }
-    }
-
-    func path(in rect: CGRect) -> Path {
-        var path = Path(rect.insetBy(dx: -AppState.maxShadowReach, dy: -AppState.maxShadowReach))
-        path.addPath(inner.path(in: rect))
-        return path
-    }
-}
-
-struct LiquidGlassLayer: View {
-    let shape: UnevenRoundedRectangle
+/// The second thing going on, in a drop of its own beside the island: a song while a timer runs, or the other way
+/// round. A click shows its card, or the player.
+struct BubbleView: View {
+    let item: LiveItem
+    let diameter: CGFloat
+    @ObservedObject var monitor: NowPlayingMonitor
+    @EnvironmentObject var state: AppState
+    @State private var hovering = false
 
     var body: some View {
-        ZStack {
-            base
-            shape.fill(Color.black.opacity(0.34))
-            shape.fill(
-                LinearGradient(
-                    colors: [.white.opacity(0.18), .white.opacity(0.03), .clear],
-                    startPoint: .top,
-                    endPoint: .center
-                )
-            )
-            shape.fill(
-                RadialGradient(
-                    colors: [.white.opacity(0.10), .clear],
-                    center: .topLeading,
-                    startRadius: 0,
-                    endRadius: 260
-                )
-            )
+        content
+            .frame(minWidth: diameter)
+            .frame(height: diameter)
+            .background(Capsule().fill(Color.black))
+            .overlay(Capsule().strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
+            .fixedSize()
+            // It grows away from the island, not under it.
+            .frame(width: diameter, alignment: .leading)
+            .scaleEffect(hovering && !Motion.reduced ? 1.08 : 1)
+            .contentShape(Capsule())
+            .onTapGesture { state.openBubble() }
+            .onHover { hovering = $0 }
+            .animation(Motion.touch, value: hovering)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(label)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { state.openBubble() }
+    }
+
+    private var label: String {
+        switch item {
+        case .media: return "Now playing: \(monitor.title)"
+        case .activity(let activity): return activity.title
         }
     }
 
-    @ViewBuilder private var base: some View {
+    @ViewBuilder private var content: some View {
+        switch item {
+        case .media:
+            ArtworkView(image: monitor.artwork, icon: monitor.sourceIcon, size: diameter - 8, radius: (diameter - 8) / 2)
+        case .activity(let activity):
+            if activity.progress != nil || activity.endsAt == nil && activity.since == nil && activity.trailing.isEmpty {
+                ActivityGlyph(activity: activity)
+                    .overlay {
+                        if let progress = activity.progress {
+                            ProgressRing(value: progress, colors: [activity.tint], lineWidth: 2)
+                                .frame(width: diameter - 6, height: diameter - 6)
+                        }
+                    }
+            } else {
+                ActivityTrailing(activity: activity).padding(.horizontal, 8)
+            }
+        }
+    }
+}
+
+private struct Split: ViewModifier {
+    let on: Bool
+    let reach: CGFloat
+
+    func body(content: Content) -> some View {
+        content.scaleEffect(on ? 0.4 : 1).offset(x: on ? -reach : 0).opacity(on ? 0 : 1)
+    }
+}
+
+extension AnyTransition {
+    /// Coming out of the island's side, and going back into it.
+    static func split(_ reach: CGFloat) -> AnyTransition {
+        Motion.reduced ? .opacity
+            : .modifier(active: Split(on: true, reach: reach), identity: Split(on: false, reach: reach))
+    }
+}
+
+// MARK: The cover, on its way
+
+/// Opening the island on the player, the cover in its ear grows into the one in the player rather than one going and
+/// another coming; closing, it goes back. This is that cover while it is on the way.
+final class ArtFlight: ObservableObject {
+    @Published private(set) var picture: NSImage?
+    @Published private(set) var progress: CGFloat = 0
+    private(set) var ear = CGRect.zero
+    private(set) var player = CGRect.zero
+    private var trip = 0
+
+    func fly(opening: Bool, state: AppState) {
+        let monitor = state.nowPlaying
+        guard !Motion.reduced, let art = monitor.artwork, state.earShowsMedia else { return land() }
+        trip += 1
+        let mine = trip
+        let size = AppState.earArt
+        ear = CGRect(x: -state.collapsedSize.width / 2 + (AppState.earWidth - size) / 2,
+                     y: (state.collapsedSize.height - size) / 2, width: size, height: size)
+        if picture == nil { progress = opening ? 0 : 1 }
+        // The player says where its cover is once it is laid out, which is after this change.
+        if opening { state.artPlace = nil } else if state.artPlace == nil { return land() }
+        picture = art
+        state.artFlying = true
+        DispatchQueue.main.async {
+            guard mine == self.trip else { return }
+            guard let place = state.artPlace else { return self.land(state) }
+            self.player = place.offsetBy(dx: -state.expandedSize.width / 2, dy: 0)
+            withAnimation(opening ? Motion.open : Motion.close, completionCriteria: .removed) {
+                self.progress = opening ? 1 : 0
+            } completion: {
+                if mine == self.trip { self.land(state) }
+            }
+        }
+    }
+
+    private func land(_ state: AppState = .shared) {
+        trip += 1
+        picture = nil
+        if state.artFlying { state.artFlying = false }
+    }
+}
+
+private struct FlyingArt: View, Animatable {
+    var progress: CGFloat
+    let from: CGRect
+    let to: CGRect
+    let image: NSImage
+
+    var animatableData: CGFloat {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    var body: some View {
+        let mix = { (a: CGFloat, b: CGFloat) in a + (b - a) * progress }
+        let size = max(mix(from.width, to.width), 1)
+        ArtworkView(image: image, size: size, radius: size * mix(0.27, 0.13))
+            // From the middle of the island's top edge, where its shape grows from.
+            .offset(x: mix(from.midX, to.midX), y: mix(from.minY, to.minY))
+    }
+}
+
+/// Where a player's cover is, inside the open island.
+struct ArtPlaceKey: PreferenceKey {
+    static let defaultValue: CGRect? = nil
+    static func reduce(value: inout CGRect?, nextValue: () -> CGRect?) { value = value ?? nextValue() }
+}
+
+extension View {
+    /// Marks the cover that the one in the ear grows into. It waits, unseen, until that one lands on it.
+    func landsArt(_ flying: Bool) -> some View {
+        opacity(flying ? 0 : 1)
+            .background(GeometryReader { proxy in
+                Color.clear.preference(key: ArtPlaceKey.self, value: proxy.frame(in: .named("open")))
+            })
+    }
+}
+
+// MARK: Materials
+
+/// The system's own glass where there is one, dark enough to read white words on; its blur before macOS 26.
+struct GlassLayer: View {
+    let shape: IslandShape
+
+    var body: some View {
         #if compiler(>=6.2)
         if #available(macOS 26.0, *) {
-            Color.clear.glassEffect(.clear, in: shape)
+            Color.clear.glassEffect(.regular.tint(.black.opacity(0.45)), in: shape)
         } else {
-            VisualEffectBlur()
+            older
         }
         #else
-        VisualEffectBlur()
+        older
         #endif
+    }
+
+    private var older: some View {
+        VisualEffectBlur().overlay(Color.black.opacity(0.45))
     }
 }
 
@@ -227,19 +367,17 @@ struct VisualEffectBlur: NSViewRepresentable {
     func updateNSView(_ nsView: NSVisualEffectView, context: Context) {}
 }
 
-struct AmbientGlow: View {
+/// The cover's colour, low in the open island like light from the player.
+struct ArtGlow: View {
     @ObservedObject var monitor: NowPlayingMonitor
     let active: Bool
 
     var body: some View {
-        ZStack {
-            RadialGradient(colors: [monitor.tint.opacity(0.55), .clear], center: .bottomLeading, startRadius: 0, endRadius: 340)
-            RadialGradient(colors: [monitor.tint.opacity(0.28), .clear], center: .topTrailing, startRadius: 0, endRadius: 260)
-        }
-        .blur(radius: 24)
-        .opacity(active && monitor.hasTrack ? 1 : 0)
-        .animation(.easeInOut(duration: 0.8), value: monitor.tint)
-        .animation(.easeInOut(duration: 0.5), value: active)
-        .allowsHitTesting(false)
+        LinearGradient(stops: [.init(color: .clear, location: 0.25), .init(color: monitor.tint.opacity(0.3), location: 1)],
+                       startPoint: .top, endPoint: .bottom)
+            .opacity(active && monitor.hasTrack ? 1 : 0)
+            .animation(.easeInOut(duration: 0.8), value: monitor.tint)
+            .animation(.easeInOut(duration: 0.4), value: active)
+            .allowsHitTesting(false)
     }
 }

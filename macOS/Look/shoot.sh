@@ -10,7 +10,7 @@ for LOOK in ${LOOKS:-attached floating notch}; do
     defaults write $ID onboarded -bool true
     [ -n "${MATERIAL:-}" ] && defaults write $ID material -string "$MATERIAL"
     case $LOOK in attached) defaults write $ID style -string notch;; floating) defaults write $ID style -string floating;; notch) defaults write $ID style -string notch;; esac
-    screencapture -x -v -V 62 "$OUT/$LOOK.mov" > "$OUT/$LOOK-rec.log" 2>&1 &
+    screencapture -x -v -V 66 "$OUT/$LOOK.mov" > "$OUT/$LOOK-rec.log" 2>&1 &
     REC=$!
     ISOLA_DEMO="$OUT" ISOLA_LOOK=$LOOK ISOLA_ASSETS="$HERE" "$APP" 2> "$OUT/$LOOK.log" &
     PID=$!

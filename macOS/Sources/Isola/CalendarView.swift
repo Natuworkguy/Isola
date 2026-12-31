@@ -27,7 +27,7 @@ struct CalendarView: View {
                     )
                 } else {
                     ScrollView(showsIndicators: false) {
-                        LazyVStack(spacing: 6) {
+                        LazyVStack(spacing: 8) {
                             ForEach(monitor.entries) { entry in
                                 row(entry)
                             }
@@ -49,18 +49,18 @@ struct CalendarView: View {
                     .lineLimit(1)
                 Text(timeText(entry))
                     .font(.system(size: 11))
-                    .foregroundStyle(.white.opacity(0.55))
+                    .foregroundStyle(Color.islandSecondary)
             }
             Spacer(minLength: 8)
             if !entry.isAllDay {
                 Text(entry.start, style: .relative)
                     .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.45))
+                    .foregroundStyle(Color.islandSecondary)
             }
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 7)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.08)))
+        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.islandFill))
     }
 
     private func timeText(_ entry: CalendarEntry) -> String {
@@ -79,7 +79,7 @@ struct CalendarView: View {
             Text(title).font(.system(size: 14, weight: .semibold))
             Text(detail)
                 .font(.system(size: 11))
-                .foregroundStyle(.white.opacity(0.55))
+                .foregroundStyle(Color.islandSecondary)
             if let buttonTitle {
                 Button(action: action) {
                     Text(buttonTitle)
@@ -89,7 +89,7 @@ struct CalendarView: View {
                         .padding(.vertical, 5)
                         .background(Capsule().fill(Color.white))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.press)
                 .padding(.top, 4)
             }
         }

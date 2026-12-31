@@ -96,6 +96,9 @@ enum Demo {
         step("02-music", 2.2) { song(true) }
         step("03-music-and-timer", 2.2) { Countdown.timer.start(300) }
         step("04-open-home", 2.2) { open(.home) }
+        step("04b-widgets", 1.8) { UserDefaults.standard.set("analog,world,date,month,progress", forKey: "home.widgets") }
+        step("04c-widgets", 1.8) { UserDefaults.standard.set("timer,focus,stopwatch,uptime,disk", forKey: "home.widgets") }
+        step("04d-widgets", 1.8) { UserDefaults.standard.set("awake,moon,dice,counter,shortcuts", forKey: "home.widgets") }
         step("05-media", 1.8) { withAnimation { state.tab = .media } }
         step("06-system", 1.8) { withAnimation { state.tab = .system } }
         step("07-tools", 1.8) { withAnimation { state.tab = .tools } }

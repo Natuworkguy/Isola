@@ -102,7 +102,7 @@ enum Prefs {
             display: DisplayChoice.auto.rawValue,
             style: IslandStyle.auto.rawValue,
             appleIsland: AppleIsland.auto.rawValue,
-            material: IslandMaterial.glass.rawValue,
+            material: IslandMaterial.solid.rawValue,
             idleBehavior: IdleBehavior.visible.rawValue,
             idleWidth: 150.0,
             idleHeight: 30.0,
@@ -236,10 +236,11 @@ enum AppleIsland: String, CaseIterable, Identifiable {
     }
 }
 
+/// Black is what Apple's island is, and the default. Glass takes on the colours of what is behind it.
 enum IslandMaterial: String, CaseIterable, Identifiable {
-    case glass, solid
+    case solid, glass
     var id: String { rawValue }
-    var title: String { self == .glass ? "Dynamic Glass" : "Solid black" }
+    var title: String { self == .glass ? "Dynamic Glass" : "Black" }
 }
 
 /// What opens the closed island. A click opens it with hover too.

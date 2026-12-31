@@ -197,7 +197,7 @@ struct TVRemoteView: View {
                         .frame(maxWidth: .infinity, minHeight: 34)
                         .background(RoundedRectangle(cornerRadius: 7).fill(Color.primary.opacity(0.07)))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.press)
                 }
             }
             .padding(.horizontal, 12)
@@ -222,11 +222,11 @@ struct TVRemoteView: View {
                 HStack(spacing: 4) {
                     arrow("chevron.left", "KEYCODE_DPAD_LEFT")
                     Button { remote.key("KEYCODE_DPAD_CENTER") } label: {
-                        Text("OK").font(.system(size: 13, weight: .bold))
+                        Text("OK").font(.system(size: 13, weight: .semibold))
                             .frame(width: 54, height: 54)
                             .background(Circle().fill(Color.primary.opacity(0.14)))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.press)
                     arrow("chevron.right", "KEYCODE_DPAD_RIGHT")
                 }
                 arrow("chevron.down", "KEYCODE_DPAD_DOWN")
@@ -236,10 +236,10 @@ struct TVRemoteView: View {
 
     private func arrow(_ symbol: String, _ code: String) -> some View {
         Button { remote.key(code) } label: {
-            Image(systemName: symbol).font(.system(size: 15, weight: .bold)).frame(width: 40, height: 40)
+            Image(systemName: symbol).font(.system(size: 15, weight: .semibold)).frame(width: 40, height: 40)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press)
     }
 
     private func pad(_ symbol: String, _ code: String, tint: Color = .primary) -> some View {
@@ -248,7 +248,7 @@ struct TVRemoteView: View {
                 .frame(width: 40, height: 40)
                 .background(Circle().fill(Color.primary.opacity(0.09)))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press)
     }
 
     private func message(_ text: String, detail: String?) -> some View {

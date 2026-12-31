@@ -7,13 +7,11 @@ struct ActivityGlyph: View {
     var body: some View {
         if activity.mic == .listening || activity.mic == .talking {
             ListeningBars(color: activity.tint, talking: activity.mic == .talking, height: 14)
-                .shadow(color: activity.tint.opacity(0.6), radius: 4)
         } else {
             Image(systemName: activity.symbol)
-                .font(.system(size: 12, weight: .bold))
+                .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(activity.tint)
-                .symbolEffect(.pulse, options: .repeating, isActive: activity.endsAt == nil && activity.since == nil)
-                .shadow(color: activity.tint.opacity(0.6), radius: 4)
+                .contentTransition(.symbolEffect(.replace))
         }
     }
 }
@@ -52,53 +50,42 @@ struct ListeningBars: View {
     }
 }
 
-/// The right ear: a countdown, a progress ring, a count up, a short label, or a pulsing dot.
+/// The right ear: a countdown, a progress ring, a count up, a short label, or a dot.
 struct ActivityTrailing: View {
     let activity: LiveActivity
+    /// On its card there is room for it to be the biggest thing there.
+    var large = false
 
     var body: some View {
         Group {
             if let endsAt = activity.endsAt {
                 TimelineView(.periodic(from: .now, by: 1)) { context in
-                    label(Countdown.format(max(endsAt.timeIntervalSince(context.date), 0)))
+                    label(Countdown.format(max(endsAt.timeIntervalSince(context.date), 0)), down: true)
                 }
             } else if let progress = activity.progress {
-                ProgressRing(value: progress, colors: [activity.tint, activity.tint.opacity(0.7)], lineWidth: 2.5)
-                    .frame(width: 14, height: 14)
+                ProgressRing(value: progress, colors: [activity.tint], lineWidth: large ? 3.5 : 2.5)
+                    .frame(width: large ? 26 : 16, height: large ? 26 : 16)
+                    .animation(Motion.settle, value: progress)
             } else if let since = activity.since {
                 TimelineView(.periodic(from: .now, by: 1)) { context in
-                    label(Countdown.format(max(context.date.timeIntervalSince(since), 0)))
+                    label(Countdown.format(max(context.date.timeIntervalSince(since), 0)), down: false)
                 }
             } else if !activity.trailing.isEmpty {
-                label(activity.trailing)
-            } else {
-                PulsingDot(color: activity.tint)
+                label(activity.trailing, down: false)
+            } else if !large {
+                Circle().fill(activity.tint).frame(width: 6, height: 6)
             }
         }
     }
 
-    private func label(_ text: String) -> some View {
+    private func label(_ text: String, down: Bool) -> some View {
         Text(text)
-            .font(.system(size: 11, weight: .semibold, design: .rounded).monospacedDigit())
+            .font(.system(size: large ? 20 : 12, weight: .semibold, design: .rounded).monospacedDigit())
             .foregroundStyle(activity.tint)
+            .contentTransition(.numericText(countsDown: down))
+            .animation(Motion.reduced ? nil : .smooth(duration: 0.3), value: text)
             .lineLimit(1)
-            .minimumScaleFactor(0.7)
-    }
-}
-
-struct PulsingDot: View {
-    let color: Color
-    @State private var on = false
-
-    var body: some View {
-        Circle()
-            .fill(color)
-            .frame(width: 7, height: 7)
-            .shadow(color: color.opacity(0.8), radius: on ? 5 : 1)
-            .opacity(on ? 1 : 0.55)
-            .onAppear {
-                withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) { on = true }
-            }
+            .minimumScaleFactor(0.65)
     }
 }
 
@@ -111,18 +98,33 @@ struct PrivacyDots: View {
             ForEach(indicators.sorted(), id: \.self) { indicator in
                 Circle()
                     .fill(indicator.color)
-                    .frame(width: 5, height: 5)
-                    .shadow(color: indicator.color.opacity(0.9), radius: 3)
+                    .frame(width: 6, height: 6)
             }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(indicators.sorted().map(\.words).joined(separator: ", "))
+    }
+}
+
+extension PrivacyIndicator {
+    var words: String {
+        switch self {
+        case .camera: return "Camera in use"
+        case .microphone: return "Microphone in use"
+        case .screen: return "Screen being recorded"
         }
     }
 }
 
-/// An activity grown into a card: its icon, title and subtitle on top, then its conversation as it goes, its steps as a
-/// checklist that updates in place (done ones ticked, the current one playing), or its progress.
+/// An activity grown into a card: its icon, title and what it is at on top, its time or progress at the end where the
+/// closed island has it, then its conversation as it goes, or its steps as a checklist that updates in place.
 struct ActivityCard: View {
     let activity: LiveActivity
     let topInset: CGFloat
+
+    static let width: CGFloat = 380
+    private static let rowHeight: CGFloat = 22
+    private static let gap: CGFloat = 12
 
     /// At most four steps: the latest finished ones, the current one and the next.
     static func visibleSteps(_ steps: [LiveActivity.Step]) -> ArraySlice<LiveActivity.Step> {
@@ -138,87 +140,78 @@ struct ActivityCard: View {
         lines.suffix(3)
     }
 
-    /// One line of text, or two for a long one: the card fits about 44 characters a line beside the speaker.
+    /// One line of text, or two for a long one: the card fits about 42 characters a line beside the speaker.
     static func lineHeight(_ line: LiveActivity.Line) -> CGFloat {
-        line.text.count > 44 ? 32 : 18
+        line.text.count > 42 ? 32 : 18
     }
 
-    /// The header alone is as tall as a banner; the conversation, steps or progress go below it, 8 points down.
+    /// The header alone is as tall as a banner; the conversation, steps or progress go below it.
     static func height(for activity: LiveActivity) -> CGFloat {
         let header = AppState.bannerContentHeight
         if !activity.lines.isEmpty {
             let shown = visibleLines(activity.lines)
-            return header + 8 + shown.reduce(0) { $0 + lineHeight($1) } + CGFloat(shown.count - 1) * 6
+            return header + shown.reduce(0) { $0 + lineHeight($1) } + CGFloat(shown.count - 1) * 6 + 18
         }
         if !activity.steps.isEmpty {
-            return header + 8 + CGFloat(visibleSteps(activity.steps).count) * 24 - 6
+            return header + CGFloat(visibleSteps(activity.steps).count) * rowHeight + 14
         }
-        return activity.progress == nil ? header : header + 8 + 6
+        return activity.progress == nil ? header : header + 6 + 16
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 10) {
-                Group {
-                    if activity.mic == .listening || activity.mic == .talking {
-                        ListeningBars(color: .white, talking: activity.mic == .talking, height: 15)
-                    } else {
-                        Image(systemName: activity.symbol)
-                            .font(.system(size: 14, weight: .semibold))
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: Self.gap) {
+                if activity.mic == .listening || activity.mic == .talking {
+                    ListeningBars(color: activity.tint, talking: activity.mic == .talking, height: 16)
+                        .frame(width: AppState.cardIcon, height: AppState.cardIcon)
+                        .background(Circle().fill(activity.tint.opacity(0.22)))
+                } else {
+                    CardIcon(symbol: activity.symbol, tint: activity.tint)
+                }
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(activity.title)
+                        .font(.system(size: 14, weight: .semibold))
+                    if !activity.subtitle.isEmpty {
+                        Text(activity.subtitle)
+                            .font(.system(size: 12))
+                            .foregroundStyle(Color.islandSecondary)
                     }
                 }
-                .foregroundStyle(.white)
-                .frame(width: 28, height: 28)
-                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(activity.tint.gradient))
-                .shadow(color: activity.tint.opacity(0.55), radius: 8)
-                Text(activity.title)
-                    .font(.system(size: 14, weight: .bold))
-                    .lineLimit(1)
-                    .layoutPriority(1)
-                if !activity.subtitle.isEmpty {
-                    Circle().fill(activity.tint).frame(width: 5, height: 5)
-                    Text(activity.subtitle)
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(activity.tint)
-                        .lineLimit(1)
-                }
-                Spacer(minLength: 0)
-                if activity.endsAt != nil || activity.since != nil || !activity.trailing.isEmpty {
-                    ActivityTrailing(activity: activity)
-                }
+                .lineLimit(1)
+                Spacer(minLength: 8)
+                ActivityTrailing(activity: activity, large: true)
+                    .padding(.trailing, 6)
             }
+            .frame(height: AppState.bannerContentHeight)
             if !activity.lines.isEmpty {
                 dialogue
             } else if !activity.steps.isEmpty {
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: 0) {
                     ForEach(Array(Self.visibleSteps(activity.steps).enumerated()), id: \.offset) { _, step in
-                        HStack(spacing: 9) {
-                            stepIcon(step.state)
-                                .frame(width: 16)
+                        HStack(spacing: Self.gap) {
+                            StepIcon(state: step.state, tint: activity.tint)
+                                .frame(width: AppState.cardIcon)
                             Text(step.text)
-                                .font(.system(size: 12.5, weight: .medium))
-                                .foregroundStyle(.white.opacity(step.state == .pending ? 0.45 : 0.92))
+                                .font(.system(size: 13, weight: step.state == .active ? .semibold : .regular))
+                                .foregroundStyle(step.state == .active ? Color.white : Color.islandSecondary)
                                 .lineLimit(1)
                                 .truncationMode(.middle)
                         }
-                        .frame(height: 18)
-                        .transition(.asymmetric(insertion: .move(edge: .bottom).combined(with: .opacity), removal: .opacity))
+                        .frame(height: Self.rowHeight)
+                        .transition(.opacity)
                     }
                 }
-                .padding(.leading, 6)
             } else if let progress = activity.progress {
-                WidgetBar(value: progress, color: activity.tint, height: 4)
-                    .padding(.top, 2)
+                WidgetBar(value: progress, color: activity.tint, height: 6)
+                    .padding(.horizontal, 6)
+                    .animation(Motion.settle, value: progress)
             }
         }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 14)
-        // Centred top to bottom in the space below the notch, or in the whole card without one.
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .padding(.horizontal, AppState.cardMargin)
         .padding(.top, topInset)
         .foregroundStyle(.white)
-        .animation(.spring(response: 0.4, dampingFraction: 0.85), value: activity.steps)
-        .animation(.spring(response: 0.4, dampingFraction: 0.85), value: activity.lines)
+        .animation(Motion.settle, value: activity.steps)
+        .animation(Motion.settle, value: activity.lines)
     }
 
     /// The conversation: each line its speaker, then what they said, the activity's own speaker (the one its title
@@ -228,44 +221,52 @@ struct ActivityCard: View {
         return VStack(alignment: .leading, spacing: 6) {
             ForEach(Array(shown.enumerated()), id: \.offset) { index, line in
                 let own = line.speaker.caseInsensitiveCompare(activity.title) == .orderedSame
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                HStack(alignment: .firstTextBaseline, spacing: Self.gap) {
                     Text(line.speaker)
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundStyle(own ? activity.tint : .white.opacity(0.55))
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(own ? activity.tint : Color.islandSecondary)
                         .lineLimit(1)
-                        .frame(width: 46, alignment: .leading)
+                        .frame(width: 48, alignment: .leading)
                     Text(line.text)
-                        .font(.system(size: 12.5, weight: .medium))
-                        .foregroundStyle(.white.opacity(index == shown.count - 1 ? 0.95 : 0.62))
+                        .font(.system(size: 13))
+                        .foregroundStyle(index == shown.count - 1 ? Color.white : Color.islandSecondary)
                         .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .frame(minHeight: 18, alignment: .top)
-                .transition(.asymmetric(insertion: .move(edge: .bottom).combined(with: .opacity), removal: .opacity))
+                .transition(.opacity)
             }
         }
         .padding(.leading, 6)
     }
+}
 
-    @ViewBuilder private func stepIcon(_ state: LiveActivity.Step.State) -> some View {
+/// A step's mark, which changes over in place as the step is done.
+private struct StepIcon: View {
+    let state: LiveActivity.Step.State
+    let tint: Color
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.system(size: 14, weight: .semibold))
+            .foregroundStyle(colour)
+            .contentTransition(.symbolEffect(.replace))
+    }
+
+    private var symbol: String {
         switch state {
-        case .done:
-            Image(systemName: "checkmark")
-                .font(.system(size: 12, weight: .bold))
-                .foregroundStyle(activity.tint)
-        case .active:
-            Image(systemName: "play.fill")
-                .font(.system(size: 10, weight: .bold))
-                .foregroundStyle(activity.tint)
-                .symbolEffect(.pulse, options: .repeating)
-        case .pending:
-            Image(systemName: "circle")
-                .font(.system(size: 9, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.35))
-        case .failed:
-            Image(systemName: "xmark")
-                .font(.system(size: 11, weight: .bold))
-                .foregroundStyle(.red)
+        case .done: return "checkmark.circle.fill"
+        case .active: return "circle.inset.filled"
+        case .pending: return "circle"
+        case .failed: return "xmark.circle.fill"
+        }
+    }
+
+    private var colour: Color {
+        switch state {
+        case .done, .active: return tint
+        case .pending: return .white.opacity(0.3)
+        case .failed: return .red
         }
     }
 }

@@ -45,7 +45,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         notch?.show()
         buildStatusItem()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-            withAnimation(.spring(response: 0.6, dampingFraction: 0.72)) { state.arrived = true }
+            state.arrived = true
         }
 
         NotificationCenter.default.addObserver(
@@ -158,14 +158,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     @objc private func toggleIsland() {
         guard !ActivitiesOnly.on else { return }
-        withAnimation { AppState.shared.isExpanded.toggle() }
+        AppState.shared.isExpanded.toggle()
     }
 
     @objc private func togglePin() {
         let state = AppState.shared
         guard !ActivitiesOnly.on else { return }
         state.isPinned.toggle()
-        if state.isPinned { withAnimation { state.isExpanded = true } }
+        if state.isPinned { state.isExpanded = true }
     }
 
     @objc private func toggleFloatingPlayer() { FloatingPlayer.shared.toggle() }

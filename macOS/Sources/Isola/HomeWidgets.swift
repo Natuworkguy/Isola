@@ -8,14 +8,13 @@ struct WidgetCard: View {
     let widget: HomeWidget
     @EnvironmentObject var state: AppState
 
-    private static let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+    private static let shape = RoundedRectangle(cornerRadius: AppState.innerRadius, style: .continuous)
 
     var body: some View {
         content
-            .padding(12)
+            .padding(13)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .background(Self.shape.fill(Color.white.opacity(0.07)))
-            .overlay(Self.shape.strokeBorder(Color.white.opacity(0.08), lineWidth: 0.5))
+            .background(Self.shape.fill(Color.islandFill))
             .clipShape(Self.shape)
     }
 
@@ -61,10 +60,11 @@ struct WidgetHeader: View {
     var body: some View {
         HStack(spacing: 4) {
             Image(systemName: widget.symbol)
-            Text(widget.title.uppercased())
+            Text(widget.title)
         }
-        .font(.system(size: 9, weight: .semibold))
-        .foregroundStyle(.white.opacity(0.5))
+        .font(.system(size: 11, weight: .medium))
+        .minimumScaleFactor(0.85)
+        .foregroundStyle(Color.islandSecondary)
         .lineLimit(1)
     }
 }
@@ -82,10 +82,9 @@ struct ProgressRing: View {
             Circle()
                 .inset(by: lineWidth / 2)
                 .trim(from: 0, to: min(max(value, 0.001), 1))
-                .stroke(LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing),
+                .stroke(colors.first ?? .white,
                         style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
                 .rotationEffect(.degrees(-90))
-                .shadow(color: (colors.first ?? .white).opacity(0.5), radius: 6)
         }
     }
 }
@@ -117,13 +116,13 @@ struct WidgetButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: size * 0.37, weight: .bold))
+                .font(.system(size: size * 0.37, weight: .semibold))
                 .foregroundStyle(color)
                 .frame(width: size, height: size)
                 .background(Circle().fill(color.opacity(0.18)))
                 .contentShape(Circle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press)
     }
 }
 
@@ -131,24 +130,20 @@ struct WidgetButton: View {
 
 struct ClockWidget: View {
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { context in
+        TimelineView(.everyMinute) { context in
             let date = context.date
-            let seconds = Double(Calendar.current.component(.second, from: date))
             VStack(alignment: .leading, spacing: 2) {
                 WidgetHeader(widget: .clock)
                 Spacer(minLength: 0)
                 Text(date.formatted(.dateTime.hour().minute()))
-                    .font(.system(size: 28, weight: .bold, design: .rounded).monospacedDigit())
+                    .font(.system(size: 30, weight: .semibold).monospacedDigit())
                     .minimumScaleFactor(0.6)
                     .lineLimit(1)
                 Text(date.formatted(.dateTime.weekday(.wide)))
                     .font(.system(size: 11, weight: .semibold))
                 Text(date.formatted(.dateTime.day().month(.wide)))
                     .font(.system(size: 11))
-                    .foregroundStyle(.white.opacity(0.55))
-                WidgetBar(value: seconds / 59, color: .orange)
-                    .padding(.top, 4)
-                    .animation(.linear(duration: 1), value: seconds)
+                    .foregroundStyle(Color.islandSecondary)
             }
         }
     }
@@ -235,15 +230,15 @@ struct WorldClockWidget: View {
                         VStack(alignment: .leading, spacing: 0) {
                             HStack(spacing: 2) {
                                 Text(city.name)
-                                    .font(.system(size: 9, weight: .semibold))
-                                    .foregroundStyle(.white.opacity(0.55))
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .foregroundStyle(Color.islandSecondary)
                                 Spacer(minLength: 0)
                                 Text(Self.offset(zone, at: context.date))
                                     .font(.system(size: 8, weight: .medium))
-                                    .foregroundStyle(.white.opacity(0.4))
+                                    .foregroundStyle(Color.islandSecondary)
                             }
                             Text(Self.time(context.date, in: zone))
-                                .font(.system(size: 15, weight: .bold, design: .rounded).monospacedDigit())
+                                .font(.system(size: 15, weight: .semibold, design: .rounded).monospacedDigit())
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.7)
                         }
@@ -277,16 +272,16 @@ struct DateWidget: View {
                 WidgetHeader(widget: .date)
                 Spacer(minLength: 0)
                 Text(context.date.formatted(.dateTime.weekday(.wide)).uppercased())
-                    .font(.system(size: 11, weight: .bold))
+                    .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(.red)
                     .lineLimit(1)
                 Text(context.date.formatted(.dateTime.day()))
-                    .font(.system(size: 50, weight: .bold, design: .rounded))
+                    .font(.system(size: 50, weight: .semibold, design: .rounded))
                     .lineLimit(1)
                     .minimumScaleFactor(0.5)
                 Text(context.date.formatted(.dateTime.month(.wide).year()))
                     .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.55))
+                    .foregroundStyle(Color.islandSecondary)
                     .lineLimit(1)
                 Spacer(minLength: 0)
             }
@@ -306,11 +301,11 @@ struct MonthWidget: View {
             let symbols = calendar.veryShortStandaloneWeekdaySymbols.rotated(by: calendar.firstWeekday - 1)
             VStack(alignment: .leading, spacing: 4) {
                 Text(today.formatted(.dateTime.month(.wide)).uppercased())
-                    .font(.system(size: 9, weight: .bold))
+                    .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(.red)
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 7), spacing: 2) {
                     ForEach(0..<7, id: \.self) { i in
-                        Text(symbols[i]).font(.system(size: 7, weight: .semibold)).foregroundStyle(.white.opacity(0.4))
+                        Text(symbols[i]).font(.system(size: 7, weight: .semibold)).foregroundStyle(Color.islandSecondary)
                     }
                     ForEach(0..<(lead + days), id: \.self) { i in
                         let n = i - lead + 1
@@ -345,9 +340,9 @@ struct ProgressWidget: View {
         let fraction = Self.fraction(of: unit, at: date)
         return VStack(alignment: .leading, spacing: 2) {
             HStack {
-                Text(title).font(.system(size: 9, weight: .semibold)).foregroundStyle(.white.opacity(0.6))
+                Text(title).font(.system(size: 10, weight: .semibold)).foregroundStyle(Color.islandSecondary)
                 Spacer(minLength: 0)
-                Text("\(Int(fraction * 100))%").font(.system(size: 9, weight: .bold).monospacedDigit())
+                Text("\(Int(fraction * 100))%").font(.system(size: 10, weight: .semibold).monospacedDigit())
             }
             WidgetBar(value: fraction, color: color, height: 4)
         }
@@ -370,12 +365,12 @@ struct UptimeWidget: View {
                     .font(.system(size: 18, weight: .semibold))
                     .foregroundStyle(.green)
                 Text(Self.format(context.date.timeIntervalSince(boot)))
-                    .font(.system(size: 20, weight: .bold, design: .rounded).monospacedDigit())
+                    .font(.system(size: 20, weight: .semibold, design: .rounded).monospacedDigit())
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
                 Text("since \(boot.formatted(.dateTime.weekday().hour().minute()))")
                     .font(.system(size: 10))
-                    .foregroundStyle(.white.opacity(0.55))
+                    .foregroundStyle(Color.islandSecondary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                 Spacer(minLength: 0)
@@ -407,6 +402,7 @@ struct UptimeWidget: View {
 
 struct MediaWidget: View {
     @ObservedObject var monitor: NowPlayingMonitor
+    @EnvironmentObject private var state: AppState
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -414,45 +410,29 @@ struct MediaWidget: View {
             if monitor.hasTrack {
                 HStack(spacing: 10) {
                     ArtworkView(image: monitor.artwork, icon: monitor.sourceIcon, size: 58, radius: 12)
-                        .shadow(color: monitor.tint.opacity(0.5), radius: 10, y: 3)
+                        .landsArt(state.artFlying)
                     VStack(alignment: .leading, spacing: 1) {
                         HStack(spacing: 5) {
-                            Text(monitor.title).font(.system(size: 13, weight: .bold)).lineLimit(1)
+                            Text(monitor.title).font(.system(size: 13, weight: .semibold)).lineLimit(1)
                             RumbleIndicator(source: monitor.shownBundleID, title: monitor.title, artist: monitor.artist, playing: monitor.isPlaying)
                         }
-                        Text(monitor.artist).font(.system(size: 11)).foregroundStyle(.white.opacity(0.6)).lineLimit(1)
-                        Text(monitor.sourceName).font(.system(size: 9, weight: .semibold)).foregroundStyle(.white.opacity(0.4)).lineLimit(1)
+                        Text(monitor.artist).font(.system(size: 11)).foregroundStyle(Color.islandSecondary).lineLimit(1)
+                        Text(monitor.sourceName).font(.system(size: 10, weight: .semibold)).foregroundStyle(Color.islandSecondary).lineLimit(1)
                     }
                 }
                 Spacer(minLength: 0)
-                WidgetBar(value: monitor.duration > 0 ? monitor.position / monitor.duration : 0, color: monitor.tint)
-                HStack(spacing: 26) {
-                    button("backward.fill", 13, monitor.previous)
-                        .disabled(!monitor.canPrevious)
-                        .opacity(monitor.canPrevious ? 1 : 0.35)
-                    button(monitor.isPlaying ? "pause.fill" : "play.fill", 19, monitor.togglePlayPause)
-                    button("forward.fill", 13, monitor.next)
-                        .disabled(!monitor.canNext)
-                        .opacity(monitor.canNext ? 1 : 0.35)
-                }
-                .frame(maxWidth: .infinity)
-                .disabled(monitor.isBackground)
-                .opacity(monitor.isBackground ? 0.35 : 1)
+                WidgetBar(value: monitor.duration > 0 ? monitor.position / monitor.duration : 0, height: 4)
+                TransportButtons(playing: monitor.isPlaying, canPrevious: monitor.canPrevious, canNext: monitor.canNext,
+                                 size: 20, previous: monitor.previous, toggle: monitor.togglePlayPause, next: monitor.next)
+                    .disabled(monitor.isBackground)
+                    .opacity(monitor.isBackground ? 0.35 : 1)
             } else {
                 Spacer(minLength: 0)
-                Text("Nothing playing").font(.system(size: 13, weight: .semibold)).foregroundStyle(.white.opacity(0.7))
-                Text("Play music or a video in any app.").font(.system(size: 10)).foregroundStyle(.white.opacity(0.45))
+                Text("Nothing playing").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.islandSecondary)
+                Text("Play music or a video in any app.").font(.system(size: 10)).foregroundStyle(Color.islandSecondary)
                 Spacer(minLength: 0)
             }
         }
-    }
-
-    private func button(_ symbol: String, _ size: CGFloat, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol).font(.system(size: size)).frame(width: 26, height: 24)
-                .contentTransition(.symbolEffect(.replace))
-        }
-        .buttonStyle(.plain)
     }
 }
 
@@ -472,19 +452,19 @@ struct BatteryWidget: View {
                         if stats.isCharging {
                             Image(systemName: "bolt.fill").font(.system(size: 10)).foregroundStyle(.green)
                         }
-                        Text("\(level)%").font(.system(size: 15, weight: .bold, design: .rounded).monospacedDigit())
+                        Text("\(level)%").font(.system(size: 15, weight: .semibold, design: .rounded).monospacedDigit())
                     }
                 }
                 .frame(width: 70, height: 70)
                 .frame(maxWidth: .infinity)
                 Text(stats.isCharging ? "Charging" : "On battery")
                     .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.55))
+                    .foregroundStyle(Color.islandSecondary)
                     .frame(maxWidth: .infinity)
             } else {
                 Image(systemName: "powerplug.fill").font(.system(size: 26)).frame(maxWidth: .infinity)
                 Text("On power").font(.system(size: 11, weight: .semibold)).frame(maxWidth: .infinity)
-                Text("No battery").font(.system(size: 10)).foregroundStyle(.white.opacity(0.5)).frame(maxWidth: .infinity)
+                Text("No battery").font(.system(size: 10)).foregroundStyle(Color.islandSecondary).frame(maxWidth: .infinity)
             }
             Spacer(minLength: 0)
         }
@@ -505,9 +485,9 @@ struct SystemWidget: View {
     private func metric(_ title: String, _ value: Double, _ history: [Double], _ color: Color) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack {
-                Text(title).font(.system(size: 10, weight: .semibold)).foregroundStyle(.white.opacity(0.7))
+                Text(title).font(.system(size: 10, weight: .semibold)).foregroundStyle(Color.islandSecondary)
                 Spacer(minLength: 0)
-                Text("\(Int(value * 100))%").font(.system(size: 12, weight: .bold, design: .rounded).monospacedDigit())
+                Text("\(Int(value * 100))%").font(.system(size: 12, weight: .semibold, design: .rounded).monospacedDigit())
             }
             Sparkline(values: history, color: color).frame(maxHeight: .infinity)
         }
@@ -565,9 +545,9 @@ struct NetworkWidget: View {
 
     private func rate(_ symbol: String, _ value: Double, _ color: Color) -> some View {
         HStack(spacing: 4) {
-            Image(systemName: symbol).font(.system(size: 10, weight: .bold)).foregroundStyle(color)
+            Image(systemName: symbol).font(.system(size: 10, weight: .semibold)).foregroundStyle(color)
             Text(Self.format(value))
-                .font(.system(size: 14, weight: .bold, design: .rounded).monospacedDigit())
+                .font(.system(size: 14, weight: .semibold, design: .rounded).monospacedDigit())
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
         }
@@ -587,13 +567,13 @@ struct DiskWidget: View {
             Spacer(minLength: 0)
             ZStack {
                 ProgressRing(value: stats.disk, colors: [.cyan, .indigo])
-                Text("\(Int(stats.disk * 100))%").font(.system(size: 15, weight: .bold, design: .rounded).monospacedDigit())
+                Text("\(Int(stats.disk * 100))%").font(.system(size: 15, weight: .semibold, design: .rounded).monospacedDigit())
             }
             .frame(width: 70, height: 70)
             .frame(maxWidth: .infinity)
             Text(stats.diskText)
                 .font(.system(size: 10, weight: .medium))
-                .foregroundStyle(.white.opacity(0.55))
+                .foregroundStyle(Color.islandSecondary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
                 .frame(maxWidth: .infinity)
@@ -706,19 +686,19 @@ struct WeatherWidget: View {
                     .symbolRenderingMode(.multicolor)
                     .font(.system(size: 24))
                 Text("\(Int(report.temperature.rounded()))°")
-                    .font(.system(size: 26, weight: .bold, design: .rounded))
+                    .font(.system(size: 26, weight: .semibold, design: .rounded))
                 Text(look.text).font(.system(size: 10, weight: .semibold)).lineLimit(1)
                 Text("H \(Int(report.high.rounded()))°  L \(Int(report.low.rounded()))°")
-                    .font(.system(size: 9.5))
-                    .foregroundStyle(.white.opacity(0.55))
+                    .font(.system(size: 10))
+                    .foregroundStyle(Color.islandSecondary)
                 if !report.place.isEmpty {
-                    Text(report.place).font(.system(size: 9)).foregroundStyle(.white.opacity(0.4)).lineLimit(1)
+                    Text(report.place).font(.system(size: 10)).foregroundStyle(Color.islandSecondary).lineLimit(1)
                 }
             } else if weather.failed {
-                Image(systemName: "icloud.slash").font(.system(size: 22)).foregroundStyle(.white.opacity(0.5))
-                Text("Weather unavailable").font(.system(size: 10, weight: .semibold)).foregroundStyle(.white.opacity(0.6))
+                Image(systemName: "icloud.slash").font(.system(size: 22)).foregroundStyle(Color.islandSecondary)
+                Text("Weather unavailable").font(.system(size: 10, weight: .semibold)).foregroundStyle(Color.islandSecondary)
                 Button("Try again") { weather.refresh(force: true) }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.press)
                     .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(.blue)
             } else {
@@ -750,10 +730,10 @@ struct NextEventWidget: View {
                     HStack(alignment: .top, spacing: 10) {
                         Capsule().fill(event.color).frame(width: 4, height: 44)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(event.title).font(.system(size: 14, weight: .bold)).lineLimit(2)
+                            Text(event.title).font(.system(size: 14, weight: .semibold)).lineLimit(2)
                             Text(event.isAllDay ? "All day" : event.start.formatted(.dateTime.weekday().hour().minute()))
                                 .font(.system(size: 11))
-                                .foregroundStyle(.white.opacity(0.6))
+                                .foregroundStyle(Color.islandSecondary)
                             if !event.isAllDay {
                                 TimelineView(.periodic(from: .now, by: 30)) { _ in
                                     Text(event.start > Date() ? "in \(Self.relative(event.start))" : "now")
@@ -765,7 +745,7 @@ struct NextEventWidget: View {
                     }
                 } else {
                     Text("Nothing coming up").font(.system(size: 13, weight: .semibold))
-                    Text("No events in the next three days.").font(.system(size: 10)).foregroundStyle(.white.opacity(0.5))
+                    Text("No events in the next three days.").font(.system(size: 10)).foregroundStyle(Color.islandSecondary)
                 }
             }
             Spacer(minLength: 0)
@@ -928,7 +908,7 @@ struct CountdownFace: View {
             ZStack {
                 ProgressRing(value: active && countdown.total > 0 ? remaining / countdown.total : 1, colors: colors, lineWidth: 6)
                 Text(Countdown.format(remaining))
-                    .font(.system(size: 14, weight: .bold, design: .rounded).monospacedDigit())
+                    .font(.system(size: 14, weight: .semibold, design: .rounded).monospacedDigit())
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
             }
@@ -962,17 +942,17 @@ struct TimerWidget: View {
                             countdown.start(TimeInterval(minutes * 60))
                         } label: {
                             Text("\(minutes)m")
-                                .font(.system(size: 12, weight: .bold, design: .rounded))
+                                .font(.system(size: 12, weight: .semibold, design: .rounded))
                                 .foregroundStyle(.orange)
                                 .frame(maxWidth: .infinity)
                                 .frame(height: 30)
                                 .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.orange.opacity(0.18)))
                                 .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.press)
                     }
                 }
-                Text("Pick a time").font(.system(size: 9.5)).foregroundStyle(.white.opacity(0.45)).frame(maxWidth: .infinity)
+                Text("Pick a time").font(.system(size: 10)).foregroundStyle(Color.islandSecondary).frame(maxWidth: .infinity)
             }
             Spacer(minLength: 0)
         }
@@ -1075,7 +1055,7 @@ struct FocusWidget: View {
                 .frame(width: 56, height: 56)
                 .frame(maxWidth: .infinity)
             HStack(spacing: 3) {
-                Text(focus ? "Focus" : "Break").font(.system(size: 10, weight: .bold)).foregroundStyle(colors[0])
+                Text(focus ? "Focus" : "Break").font(.system(size: 10, weight: .semibold)).foregroundStyle(colors[0])
                 Spacer(minLength: 0)
                 ForEach(0..<4, id: \.self) { i in
                     Circle()
@@ -1143,7 +1123,7 @@ struct StopwatchWidget: View {
             Spacer(minLength: 0)
             TimelineView(.animation(minimumInterval: 0.1, paused: !watch.running)) { context in
                 Text(Self.format(watch.elapsed(at: context.date)))
-                    .font(.system(size: 22, weight: .bold, design: .rounded).monospacedDigit())
+                    .font(.system(size: 22, weight: .semibold, design: .rounded).monospacedDigit())
                     .foregroundStyle(watch.running ? Color.orange : Color.white)
                     .minimumScaleFactor(0.6)
                     .lineLimit(1)
@@ -1195,11 +1175,11 @@ struct ClipboardWidget: View {
                         }
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.press)
                 .animation(.easeOut(duration: 0.15), value: copied)
             } else {
                 Spacer(minLength: 0)
-                Text("Nothing copied yet").font(.system(size: 11)).foregroundStyle(.white.opacity(0.5))
+                Text("Nothing copied yet").font(.system(size: 11)).foregroundStyle(Color.islandSecondary)
                 Spacer(minLength: 0)
             }
         }
@@ -1213,7 +1193,7 @@ struct ClipboardWidget: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             } else {
-                Image(systemName: "photo").font(.system(size: 22)).foregroundStyle(.white.opacity(0.4))
+                Image(systemName: "photo").font(.system(size: 22)).foregroundStyle(Color.islandSecondary)
             }
         case .color:
             let rgb = ClipboardMonitor.rgb(entry.text)
@@ -1248,7 +1228,7 @@ struct TrayWidget: View {
                     .frame(maxWidth: .infinity)
                 Text("Drop files here")
                     .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.6))
+                    .foregroundStyle(Color.islandSecondary)
                     .frame(maxWidth: .infinity)
             } else {
                 HStack(spacing: -14) {
@@ -1258,12 +1238,12 @@ struct TrayWidget: View {
                 }
                 .frame(maxWidth: .infinity)
                 Text("\(tray.items.count) file\(tray.items.count == 1 ? "" : "s")")
-                    .font(.system(size: 12, weight: .bold))
+                    .font(.system(size: 12, weight: .semibold))
                     .frame(maxWidth: .infinity)
                 Button("Open tray") {
                     withAnimation(.spring(response: 0.45, dampingFraction: 0.76)) { state.tab = .tray }
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.press)
                 .font(.system(size: 10, weight: .semibold))
                 .foregroundStyle(.blue)
                 .frame(maxWidth: .infinity)
@@ -1321,14 +1301,14 @@ struct ShortcutsWidget: View {
                                 .frame(width: 34, height: 34)
                                 .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(shortcut.color.opacity(0.55)))
                             Text(shortcut.id)
-                                .font(.system(size: 8.5, weight: .medium))
-                                .foregroundStyle(.white.opacity(0.7))
+                                .font(.system(size: 9.5, weight: .medium))
+                                .foregroundStyle(Color.islandSecondary)
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.7)
                         }
                         .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.press)
                 }
             }
             Spacer(minLength: 0)
@@ -1369,10 +1349,9 @@ struct AwakeWidget: View {
                     .foregroundStyle(awake.isOn ? Color.black : Color.white.opacity(0.8))
                     .frame(width: 56, height: 56)
                     .background(Circle().fill(awake.isOn ? Color.yellow : Color.white.opacity(0.1)))
-                    .shadow(color: awake.isOn ? Color.yellow.opacity(0.5) : Color.clear, radius: 10)
                     .contentShape(Circle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.press)
             .frame(maxWidth: .infinity)
             Text(awake.isOn ? "Staying awake" : "Sleeps as usual")
                 .font(.system(size: 10, weight: .semibold))
@@ -1381,8 +1360,8 @@ struct AwakeWidget: View {
             if let since = awake.since {
                 TimelineView(.periodic(from: .now, by: 30)) { context in
                     Text("for \(UptimeWidget.format(context.date.timeIntervalSince(since)))")
-                        .font(.system(size: 9.5))
-                        .foregroundStyle(.white.opacity(0.5))
+                        .font(.system(size: 10))
+                        .foregroundStyle(Color.islandSecondary)
                         .frame(maxWidth: .infinity)
                 }
             }
@@ -1437,7 +1416,6 @@ struct MoonWidget: View {
                 Image(systemName: moon.symbol)
                     .font(.system(size: 40))
                     .foregroundStyle(Color(white: 0.92))
-                    .shadow(color: .white.opacity(0.35), radius: 8)
                     .frame(maxWidth: .infinity)
                 Text(moon.name)
                     .font(.system(size: 11, weight: .semibold))
@@ -1447,11 +1425,11 @@ struct MoonWidget: View {
                     .padding(.top, 4)
                 Text("\(Int((moon.illumination * 100).rounded()))% lit")
                     .font(.system(size: 10))
-                    .foregroundStyle(.white.opacity(0.55))
+                    .foregroundStyle(Color.islandSecondary)
                     .frame(maxWidth: .infinity)
                 Text(moon.nextFull)
-                    .font(.system(size: 9))
-                    .foregroundStyle(.white.opacity(0.4))
+                    .font(.system(size: 10))
+                    .foregroundStyle(Color.islandSecondary)
                     .lineLimit(1)
                     .frame(maxWidth: .infinity)
                 Spacer(minLength: 0)
@@ -1480,9 +1458,9 @@ struct DiceWidget: View {
                     .rotationEffect(.degrees(spin))
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.press)
             .frame(maxWidth: .infinity)
-            Text("Click to roll").font(.system(size: 9.5)).foregroundStyle(.white.opacity(0.45)).frame(maxWidth: .infinity)
+            Text("Click to roll").font(.system(size: 10)).foregroundStyle(Color.islandSecondary).frame(maxWidth: .infinity)
             Spacer(minLength: 0)
         }
     }
@@ -1496,7 +1474,7 @@ struct CounterWidget: View {
             WidgetHeader(widget: .counter)
             Spacer(minLength: 0)
             Text("\(count)")
-                .font(.system(size: 38, weight: .bold, design: .rounded).monospacedDigit())
+                .font(.system(size: 38, weight: .semibold, design: .rounded).monospacedDigit())
                 .contentTransition(.numericText(value: Double(count)))
                 .lineLimit(1)
                 .minimumScaleFactor(0.5)
@@ -1507,8 +1485,8 @@ struct CounterWidget: View {
             }
             .frame(maxWidth: .infinity)
             Button("Reset") { withAnimation { count = 0 } }
-                .buttonStyle(.plain)
-                .font(.system(size: 9.5, weight: .semibold))
+                .buttonStyle(.press)
+                .font(.system(size: 10, weight: .semibold))
                 .foregroundStyle(.white.opacity(count == 0 ? 0.25 : 0.55))
                 .frame(maxWidth: .infinity)
             Spacer(minLength: 0)
@@ -1561,27 +1539,27 @@ struct ColorPickerWidget: View {
                         .frame(height: 38)
                         .overlay(
                             Text(copied == latest ? "Copied" : latest)
-                                .font(.system(size: 10, weight: .bold, design: .monospaced))
+                                .font(.system(size: 10, weight: .semibold, design: .monospaced))
                                 .foregroundStyle(.white)
                                 .shadow(radius: 2)
                         )
                         .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.white.opacity(0.2)))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.press)
                 HStack(spacing: 5) {
                     ForEach(Array(picks.colors.dropFirst()), id: \.self) { hex in
                         Button { copy(hex) } label: {
                             Circle().fill(ColorPicks.color(hex)).frame(width: 14, height: 14)
                                 .overlay(Circle().strokeBorder(Color.white.opacity(0.25)))
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.press)
                         .help(hex)
                     }
                 }
             } else {
                 Text("Pick any colour on screen and its hex code is copied.")
                     .font(.system(size: 10))
-                    .foregroundStyle(.white.opacity(0.5))
+                    .foregroundStyle(Color.islandSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
@@ -1593,7 +1571,7 @@ struct ColorPickerWidget: View {
                     .padding(.vertical, 6)
                     .background(Capsule().fill(Color.white))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.press)
         }
     }
 
@@ -1623,13 +1601,13 @@ struct DevicesWidget: View {
             if batteries.devices.isEmpty {
                 Image(systemName: "dot.radiowaves.left.and.right").font(.system(size: 22)).frame(maxWidth: .infinity)
                 Text("None connected").font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.55)).frame(maxWidth: .infinity)
+                    .foregroundStyle(Color.islandSecondary).frame(maxWidth: .infinity)
             } else {
                 ForEach(batteries.devices.prefix(3)) { device in
                     VStack(alignment: .leading, spacing: 3) {
                         HStack(spacing: 4) {
-                            Image(systemName: device.symbol).font(.system(size: 9)).frame(width: 12)
-                            Text("\(device.level)%").font(.system(size: 10, weight: .bold, design: .rounded).monospacedDigit())
+                            Image(systemName: device.symbol).font(.system(size: 10)).frame(width: 12)
+                            Text("\(device.level)%").font(.system(size: 10, weight: .semibold, design: .rounded).monospacedDigit())
                             Spacer(minLength: 0)
                         }
                         GeometryReader { proxy in
