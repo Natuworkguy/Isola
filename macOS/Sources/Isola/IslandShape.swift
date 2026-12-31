@@ -73,7 +73,7 @@ struct IslandShape: Shape {
 
     /// A continuous corner starts turning before a plain arc would, as far out as there is room for.
     private static func extent(_ radius: CGFloat, _ room: CGFloat) -> CGFloat {
-        max(min(radius * 1.35, room), min(radius, room))
+        max(min(radius * 1.25, room), min(radius, room))
     }
 
     private func corner(_ path: inout Path, _ point: CGPoint, from: CGVector, to: CGVector, radius: CGFloat, room: CGFloat) {

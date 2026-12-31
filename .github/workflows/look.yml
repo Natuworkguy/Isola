@@ -7,12 +7,13 @@ permissions:
   contents: write
 jobs:
   pictures:
-    runs-on: macos-26
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        side: [before, after]
+        side: [after]
+        os: [macos-26, macos-15]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -43,4 +44,4 @@ jobs:
         run: LOOKS="$(cat macOS/Look/looks)" macOS/Look/shoot.sh /tmp/Isola.app/Contents/MacOS/Isola /tmp/out
       - name: Hand over
         if: always() && env.SKIP != '1'
-        run: macOS/Look/hand.sh /tmp/out look-${{ matrix.side }} "${{ github.run_number }}"
+        run: macOS/Look/hand.sh /tmp/out look-${{ matrix.side }}${{ matrix.os == 'macos-15' && '-15' || '' }} "${{ github.run_number }}"
