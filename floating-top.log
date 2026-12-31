@@ -1,60 +1,60 @@
-Processes: 543 total, 9 running, 1 stuck, 533 sleeping, 1822 threads 
-2026/12/31 01:14:14
-Load Avg: 19.62, 29.68, 16.27 
-CPU usage: 42.85% user, 51.19% sys, 5.95% idle 
-SharedLibs: 624M resident, 177M data, 116M linkedit.
-MemRegions: 45702 total, 1262M resident, 370M private, 615M shared.
-PhysMem: 6819M used (1339M wired, 335M compressor), 330M unused.
-VM: 220T vsize, 6144M framework vsize, 0(0) swapins, 0(0) swapouts.
-Networks: packets: 19951/24M in, 3882/1279K out.
-Disks: 300875/5034M read, 69433/2258M written.
+Processes: 545 total, 9 running, 536 sleeping, 1806 threads 
+2026/12/31 01:51:18
+Load Avg: 16.04, 33.57, 18.99 
+CPU usage: 44.9% user, 52.75% sys, 3.14% idle 
+SharedLibs: 685M resident, 191M data, 126M linkedit.
+MemRegions: 46425 total, 1077M resident, 291M private, 703M shared.
+PhysMem: 6852M used (1327M wired, 435M compressor), 304M unused.
+VM: 221T vsize, 6144M framework vsize, 0(0) swapins, 0(0) swapouts.
+Networks: packets: 20868/26M in, 4102/1281K out.
+Disks: 253064/4344M read, 66831/1892M written.
 
-PID   COMMAND         %CPU MEM  
-5455  sleep           0.0  849K 
-5454  top             0.0  3057K
-5453  bash            0.0  929K 
-5452  Isola           0.0  7090K
-5451  screencapture   0.0  7170K
-5198  mapssyncd       0.0  4017K
-4965  mdworker_shared 0.0  3009K
-4964  mdworker_shared 0.0  2961K
-Processes: 543 total, 3 running, 540 sleeping, 1807 threads 
-2026/12/31 01:14:29
-Load Avg: 15.86, 28.36, 16.03 
-CPU usage: 10.95% user, 8.8% sys, 80.96% idle 
-SharedLibs: 624M resident, 177M data, 116M linkedit.
-MemRegions: 25 total, 288K resident, 370M private, 615M shared.
-PhysMem: 6961M used (1338M wired, 334M compressor), 192M unused.
-VM: 220T vsize, 6144M framework vsize, 0(0) swapins, 0(0) swapouts.
-Networks: packets: 20494/24M in, 4206/1333K out.
-Disks: 303139/5086M read, 69798/2264M written.
-
-PID   COMMAND          %CPU MEM   
-300   softwareupdated  11.0 35M+  
-154   WindowServer     10.6 106M+ 
-5452  Isola            6.6  30M+  
-394   replayd          2.9  10M+  
-0     kernel_task      2.5  192K- 
-995   provjobd26868513 2.4  17M+  
-3537  VTEncoderXPCServ 1.4  5122K+
-356   ControlCenter    1.4  28M+  
-Processes: 529 total, 2 running, 527 sleeping, 1831 threads 
-2026/12/31 01:14:44
-Load Avg: 13.08, 27.13, 15.81 
-CPU usage: 34.52% user, 20.46% sys, 45.1% idle 
-SharedLibs: 624M resident, 177M data, 116M linkedit.
-MemRegions: 430 total, 16M resident, 370M private, 619M shared.
-PhysMem: 6947M used (1321M wired, 332M compressor), 202M unused.
-VM: 214T vsize, 6144M framework vsize, 0(0) swapins, 0(0) swapouts.
-Networks: packets: 22523/27M in, 5391/1559K out.
-Disks: 307618/5146M read, 71782/2305M written.
+PID   COMMAND          %CPU MEM  
+5506  sleep            0.0  849K 
+5505  top              0.0  3073K
+5503  bash             0.0  929K 
+5502  Isola            0.0  7138K
+5501  screencapture    0.0  7282K
+5204  com.apple.Safari 0.0  3937K
+5203  mapssyncd        0.0  3985K
+4672  PasswordBreachAg 0.0  4418K
+Processes: 546 total, 2 running, 544 sleeping, 1772 threads 
+2026/12/31 01:51:33
+Load Avg: 13.02, 32.04, 18.69 
+CPU usage: 13.50% user, 7.85% sys, 78.64% idle 
+SharedLibs: 685M resident, 191M data, 126M linkedit.
+MemRegions: 28 total, 864K resident, 291M private, 703M shared.
+PhysMem: 7005M used (1315M wired, 433M compressor), 150M unused.
+VM: 221T vsize, 6144M framework vsize, 0(0) swapins, 0(0) swapouts.
+Networks: packets: 21479/26M in, 4434/1351K out.
+Disks: 255405/4399M read, 67425/1900M written.
 
 PID   COMMAND          %CPU MEM   
-300   softwareupdated  36.2 20M-  
-154   WindowServer     21.1 103M- 
-5452  Isola            17.2 39M+  
-500   triald           10.8 5425K+
-0     kernel_task      9.2  160K- 
-375   trustd           5.4  7473K+
-394   replayd          4.4  10M-  
-995   provjobd26868513 4.2  17M-  
+315   softwareupdated  17.9 19M+  
+156   WindowServer     9.0  100M+ 
+5502  Isola            7.0  30M+  
+1030  provjobd27455403 2.4  16M+  
+371   replayd          2.3  10M+  
+0     kernel_task      2.0  96K-  
+331   ControlCenter    1.2  28M+  
+3526  VTEncoderXPCServ 1.1  3905K+
+Processes: 565 total, 8 running, 557 sleeping, 2055 threads 
+2026/12/31 01:51:48
+Load Avg: 13.52, 31.53, 18.67 
+CPU usage: 47.83% user, 28.48% sys, 23.67% idle 
+SharedLibs: 685M resident, 191M data, 126M linkedit.
+MemRegions: 1408 total, 47M resident, 291M private, 713M shared.
+PhysMem: 6933M used (1338M wired, 476M compressor), 223M unused.
+VM: 229T vsize, 6144M framework vsize, 0(0) swapins, 0(0) swapouts.
+Networks: packets: 22973/28M in, 5084/1519K out.
+Disks: 263676/4587M read, 70699/1973M written.
+
+PID   COMMAND          %CPU MEM   
+361   iconservicesagen 22.2 17M+  
+315   softwareupdated  17.3 26M+  
+156   WindowServer     16.1 104M+ 
+5502  Isola            14.3 39M+  
+0     kernel_task      11.8 208K+ 
+476   triald           11.3 5697K+
+135   dasd             10.1 8882K+
+175   mobileassetd     8.7  10M+  

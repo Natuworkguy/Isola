@@ -1,60 +1,60 @@
-Processes: 558 total, 13 running, 545 sleeping, 1873 threads 
-2026/12/31 01:15:21
-Load Avg: 9.80, 24.80, 15.42 
-CPU usage: 46.75% user, 50.64% sys, 2.59% idle 
-SharedLibs: 676M resident, 183M data, 119M linkedit.
-MemRegions: 49782 total, 1206M resident, 321M private, 641M shared.
-PhysMem: 6955M used (1345M wired, 394M compressor), 199M unused.
-VM: 226T vsize, 6144M framework vsize, 0(0) swapins, 0(0) swapouts.
-Networks: packets: 74859/102M in, 7133/1809K out.
-Disks: 325247/5400M read, 76650/2501M written.
+Processes: 569 total, 20 running, 549 sleeping, 1901 threads 
+2026/12/31 01:52:25
+Load Avg: 8.42, 27.99, 17.96 
+CPU usage: 48.42% user, 51.57% sys, 0.0% idle 
+SharedLibs: 703M resident, 193M data, 124M linkedit.
+MemRegions: 48698 total, 1017M resident, 270M private, 717M shared.
+PhysMem: 6955M used (1341M wired, 490M compressor), 200M unused.
+VM: 231T vsize, 6144M framework vsize, 0(0) swapins, 0(0) swapouts.
+Networks: packets: 35398/45M in, 5971/1668K out.
+Disks: 275404/4714M read, 72175/2169M written.
 
 PID   COMMAND          %CPU MEM  
-7400  sleep            0.0  849K 
-7399  top              0.0  3105K
-7398  bash             0.0  993K 
-7397  Isola            0.0  7074K
-7396  screencapture    0.0  7106K
-7371  GameControllerCo 0.0  6305K
-7370  mmaintenanced    0.0  2609K
-6447  parsec-fbf       0.0  2833K
-Processes: 555 total, 2 running, 553 sleeping, 1770 threads 
-2026/12/31 01:15:36
-Load Avg: 10.05, 24.15, 15.35 
-CPU usage: 11.76% user, 8.58% sys, 79.65% idle 
-SharedLibs: 676M resident, 183M data, 119M linkedit.
-MemRegions: 75 total, 1168K resident, 321M private, 641M shared.
-PhysMem: 7011M used (1344M wired, 381M compressor), 141M unused.
-VM: 225T vsize, 6144M framework vsize, 0(0) swapins, 0(0) swapouts.
-Networks: packets: 74948/102M in, 7224/1827K out.
-Disks: 327076/5420M read, 76702/2502M written.
+7321  sleep            0.0  849K 
+7320  top              0.0  3137K
+7319  bash             0.0  993K 
+7318  Isola            0.0  7170K
+7317  screencapture    0.0  7170K
+7123  ReportMemoryExce 0.0  3090K
+7122  ReportCrash      0.0  1905K
+6899  tzd              0.0  2017K
+Processes: 585 total, 2 running, 583 sleeping, 1890 threads 
+2026/12/31 01:52:40
+Load Avg: 6.93, 26.70, 17.68 
+CPU usage: 19.44% user, 16.18% sys, 64.37% idle 
+SharedLibs: 703M resident, 193M data, 124M linkedit.
+MemRegions: 4907 total, 111M resident, 270M private, 733M shared.
+PhysMem: 7010M used (1338M wired, 510M compressor), 146M unused.
+VM: 237T vsize, 6144M framework vsize, 0(0) swapins, 0(0) swapouts.
+Networks: packets: 87635/120M in, 7344/1815K out.
+Disks: 281050/4809M read, 74239/2310M written.
 
 PID   COMMAND          %CPU MEM   
-154   WindowServer     11.1 102M+ 
-7397  Isola            7.0  30M+  
-90    fseventsd        3.5  4113K-
-394   replayd          2.9  10M+  
-995   provjobd26868513 2.6  17M+  
-0     kernel_task      2.2  320K- 
-356   ControlCenter    1.9  28M+  
-3537  VTEncoderXPCServ 1.5  4354K-
-Processes: 557 total, 3 running, 554 sleeping, 1784 threads 
-2026/12/31 01:15:51
-Load Avg: 8.41, 23.10, 15.13 
-CPU usage: 20.33% user, 16.69% sys, 62.97% idle 
-SharedLibs: 676M resident, 183M data, 119M linkedit.
-MemRegions: 315 total, 11M resident, 321M private, 644M shared.
-PhysMem: 7051M used (1345M wired, 382M compressor), 102M unused.
-VM: 226T vsize, 6144M framework vsize, 0(0) swapins, 0(0) swapouts.
-Networks: packets: 87371/119M in, 9267/2032K out.
-Disks: 329941/5477M read, 78049/2561M written.
+476   triald           9.0  5585K-
+156   WindowServer     7.7  99M+  
+7318  Isola            5.3  31M+  
+0     kernel_task      4.7  176K- 
+326   BiomeAgent       3.4  7426K+
+348   trustd           3.0  7361K+
+463   duetexpertd      2.7  11M+  
+135   dasd             2.6  8898K-
+Processes: 584 total, 3 running, 581 sleeping, 1927 threads 
+2026/12/31 01:52:55
+Load Avg: 6.10, 25.55, 17.43 
+CPU usage: 19.46% user, 16.56% sys, 63.96% idle 
+SharedLibs: 703M resident, 193M data, 124M linkedit.
+MemRegions: 656 total, 13M resident, 270M private, 736M shared.
+PhysMem: 6999M used (1350M wired, 523M compressor), 156M unused.
+VM: 237T vsize, 6144M framework vsize, 0(0) swapins, 0(0) swapouts.
+Networks: packets: 103250/142M in, 8711/2037K out.
+Disks: 285045/4893M read, 75442/2356M written.
 
 PID   COMMAND          %CPU MEM   
-154   WindowServer     19.8 100M- 
-7397  Isola            16.5 39M+  
-5944  helpd            14.2 13M+  
-0     kernel_task      9.0  384K+ 
-394   replayd          4.3  10M+  
-995   provjobd26868513 3.9  17M+  
-3537  VTEncoderXPCServ 3.2  4434K+
-448   corespotlightd   2.0  19M+  
+156   WindowServer     18.3 105M+ 
+7318  Isola            14.4 39M+  
+6016  helpd            10.7 16M+  
+0     kernel_task      9.3  304K+ 
+371   replayd          3.8  10M-  
+3526  VTEncoderXPCServ 2.9  4338K+
+1030  provjobd27455403 2.3  16M-  
+135   dasd             1.8  8834K-
