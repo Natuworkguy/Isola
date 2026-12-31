@@ -107,7 +107,6 @@ enum Demo {
             NSPasteboard.general.clearContents(); NSPasteboard.general.setString("Dinner at 7, bring the good bread", forType: .string)
             withAnimation { state.tab = .clipboard }
         }
-        step("10-calendar", 1.8) { withAnimation { state.tab = .calendar } }
         step("11-closed-again", 1.8) { close() }
         step("12-steps", 2.4) {
             state.setActivity(LiveActivity(id: "demo", symbol: "hammer.fill", tint: .orange, title: "Build", subtitle: "Release",
@@ -139,7 +138,8 @@ enum Demo {
         step("20-privacy", 2.4) { state.setPrivacy(.microphone, true) }
         step("21-timer-gone", 1.8) { state.setPrivacy(.microphone, false); Countdown.timer.cancel() }
         step("22-paused", 1.2) { song(false) }
-        step("23-gone", 13) { state.nowPlaying.setLinked(nil, id: "link:demo") }
+        step("23-gone", 3) { state.nowPlaying.setLinked(nil, id: "link:demo") }
+        step("24-calendar", 10) { open(.calendar) }
         DispatchQueue.main.asyncAfter(deadline: .now() + at + 0.5) { log("done"); NSApp.terminate(nil) }
     }
 }

@@ -88,10 +88,10 @@ struct IslandShape: Shape {
 }
 
 /// Everything around the island, so its shadow can be clipped to the outside.
-struct OutsideShape: Shape {
-    var inner: IslandShape
+struct OutsideShape<Inner: Shape>: Shape {
+    var inner: Inner
 
-    var animatableData: IslandShape.AnimatableData {
+    var animatableData: Inner.AnimatableData {
         get { inner.animatableData }
         set { inner.animatableData = newValue }
     }

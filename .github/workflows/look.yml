@@ -31,8 +31,8 @@ jobs:
       - name: Build
         if: env.SKIP != '1'
         run: |
-          sw_vers; swift --version
-          cd macOS && swift build -c release 2>&1 | tail -60
+          set -o pipefail; sw_vers; swift --version
+          cd macOS && swift build -c release 2>&1 | grep -E 'error|warning|Compiling|Build' | tail -120
           APP=/tmp/Isola.app; mkdir -p $APP/Contents/MacOS $APP/Contents/Resources
           cp .build/release/Isola $APP/Contents/MacOS/; cp Resources/Info.plist $APP/Contents/; cp Resources/MenuIcon* $APP/Contents/Resources/
           codesign --force --sign - $APP
