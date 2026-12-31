@@ -1,60 +1,60 @@
-Processes: 545 total, 9 running, 536 sleeping, 1806 threads 
-2026/12/31 01:51:18
-Load Avg: 16.04, 33.57, 18.99 
-CPU usage: 44.9% user, 52.75% sys, 3.14% idle 
-SharedLibs: 685M resident, 191M data, 126M linkedit.
-MemRegions: 46425 total, 1077M resident, 291M private, 703M shared.
-PhysMem: 6852M used (1327M wired, 435M compressor), 304M unused.
-VM: 221T vsize, 6144M framework vsize, 0(0) swapins, 0(0) swapouts.
-Networks: packets: 20868/26M in, 4102/1281K out.
-Disks: 253064/4344M read, 66831/1892M written.
+Processes: 514 total, 9 running, 1 stuck, 504 sleeping, 1794 threads 
+2026/12/31 01:57:06
+Load Avg: 35.57, 29.15, 13.20 
+CPU usage: 44.68% user, 55.31% sys, 0.0% idle 
+SharedLibs: 541M resident, 153M data, 115M linkedit.
+MemRegions: 45187 total, 1207M resident, 283M private, 511M shared.
+PhysMem: 5917M used (1313M wired, 452M compressor), 1235M unused.
+VM: 208T vsize, 6144M framework vsize, 0(0) swapins, 0(0) swapouts.
+Networks: packets: 20191/26M in, 3661/1154K out.
+Disks: 230786/4367M read, 56949/1960M written.
 
-PID   COMMAND          %CPU MEM  
-5506  sleep            0.0  849K 
-5505  top              0.0  3073K
-5503  bash             0.0  929K 
-5502  Isola            0.0  7138K
-5501  screencapture    0.0  7282K
-5204  com.apple.Safari 0.0  3937K
-5203  mapssyncd        0.0  3985K
-4672  PasswordBreachAg 0.0  4418K
-Processes: 546 total, 2 running, 544 sleeping, 1772 threads 
-2026/12/31 01:51:33
-Load Avg: 13.02, 32.04, 18.69 
-CPU usage: 13.50% user, 7.85% sys, 78.64% idle 
-SharedLibs: 685M resident, 191M data, 126M linkedit.
-MemRegions: 28 total, 864K resident, 291M private, 703M shared.
-PhysMem: 7005M used (1315M wired, 433M compressor), 150M unused.
-VM: 221T vsize, 6144M framework vsize, 0(0) swapins, 0(0) swapouts.
-Networks: packets: 21479/26M in, 4434/1351K out.
-Disks: 255405/4399M read, 67425/1900M written.
-
-PID   COMMAND          %CPU MEM   
-315   softwareupdated  17.9 19M+  
-156   WindowServer     9.0  100M+ 
-5502  Isola            7.0  30M+  
-1030  provjobd27455403 2.4  16M+  
-371   replayd          2.3  10M+  
-0     kernel_task      2.0  96K-  
-331   ControlCenter    1.2  28M+  
-3526  VTEncoderXPCServ 1.1  3905K+
-Processes: 565 total, 8 running, 557 sleeping, 2055 threads 
-2026/12/31 01:51:48
-Load Avg: 13.52, 31.53, 18.67 
-CPU usage: 47.83% user, 28.48% sys, 23.67% idle 
-SharedLibs: 685M resident, 191M data, 126M linkedit.
-MemRegions: 1408 total, 47M resident, 291M private, 713M shared.
-PhysMem: 6933M used (1338M wired, 476M compressor), 223M unused.
-VM: 229T vsize, 6144M framework vsize, 0(0) swapins, 0(0) swapouts.
-Networks: packets: 22973/28M in, 5084/1519K out.
-Disks: 263676/4587M read, 70699/1973M written.
+PID   COMMAND       %CPU MEM  
+2840  sleep         0.0  849K 
+2839  top           0.0  3025K
+2838  bash          0.0  929K 
+2837  Isola         0.0  4273K
+2836  screencapture 0.0  5954K
+2809  bash          0.0  1201K
+2807  bash          0.0  1169K
+2796  homeenergyd   0.0  4786K
+Processes: 524 total, 20 running, 504 sleeping, 1892 threads 
+2026/12/31 01:57:21
+Load Avg: 31.50, 28.55, 13.27 
+CPU usage: 68.35% user, 31.59% sys, 0.4% idle 
+SharedLibs: 541M resident, 153M data, 115M linkedit.
+MemRegions: 2471 total, 40M resident, 283M private, 528M shared.
+PhysMem: 6561M used (1375M wired, 428M compressor), 586M unused.
+VM: 212T vsize, 6144M framework vsize, 0(0) swapins, 0(0) swapouts.
+Networks: packets: 20290/26M in, 3765/1185K out.
+Disks: 247697/4645M read, 59082/2010M written.
 
 PID   COMMAND          %CPU MEM   
-361   iconservicesagen 22.2 17M+  
-315   softwareupdated  17.3 26M+  
-156   WindowServer     16.1 104M+ 
-5502  Isola            14.3 39M+  
-0     kernel_task      11.8 208K+ 
-476   triald           11.3 5697K+
-135   dasd             10.1 8882K+
-175   mobileassetd     8.7  10M+  
+114   mds              19.2 34M-  
+330   mds_stores       16.2 89M+  
+2837  Isola            7.7  33M+  
+157   WindowServer     7.0  128M+ 
+2783  mdworker_shared  6.6  2849K+
+1512  BackgroundShortc 5.6  11M+  
+391   iconservicesagen 5.0  38M+  
+0     kernel_task      4.3  48K-  
+Processes: 547 total, 13 running, 534 sleeping, 1870 threads 
+2026/12/31 01:57:36
+Load Avg: 26.21, 27.53, 13.17 
+CPU usage: 65.2% user, 34.84% sys, 0.13% idle 
+SharedLibs: 541M resident, 153M data, 115M linkedit.
+MemRegions: 1765 total, 77M resident, 283M private, 536M shared.
+PhysMem: 6944M used (1353M wired, 417M compressor), 207M unused.
+VM: 222T vsize, 6144M framework vsize, 0(0) swapins, 0(0) swapouts.
+Networks: packets: 20420/26M in, 3871/1218K out.
+Disks: 264750/4823M read, 62464/2117M written.
+
+PID   COMMAND          %CPU MEM   
+330   mds_stores       56.4 102M+ 
+157   WindowServer     14.8 104M- 
+2837  Isola            11.8 36M+  
+1512  BackgroundShortc 10.1 12M+  
+114   mds              10.0 39M+  
+267   storagekitd      9.4  5537K-
+0     kernel_task      8.2  240K+ 
+2986  mdworker_shared  6.4  3217K-
