@@ -5,7 +5,6 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Shapes;
-using System.Windows.Threading;
 using Isola.Services;
 
 namespace Isola.Views;
@@ -13,160 +12,269 @@ namespace Isola.Views;
 /// <summary>The closed island while something plays: the artwork on the left, an equaliser on the right.</summary>
 sealed class CollapsedView : Grid
 {
-    readonly Border art = new() { Width = 20, Height = 20, CornerRadius = new CornerRadius(5), ClipToBounds = true };
-    readonly Rectangle[] bars = new Rectangle[4];
-    readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(1000.0 / 24) };
-    Color tint = Ui.Rgb(180, 180, 180);
-    bool playing;
+    /// <summary>The room at each end of the closed island for what it shows.</summary>
+    public const double Ear = 46, ArtSize = 20;
+    readonly Border art = new() { Width = ArtSize, Height = ArtSize, CornerRadius = new CornerRadius(5.5), ClipToBounds = true };
+    readonly Equalizer equalizer = new();
+
+    /// <summary>The cover, hidden while it is on its way to the player or back.</summary>
+    public FrameworkElement Art => art;
 
     public CollapsedView()
     {
-        ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(50) });
+        ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Ear) });
         ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(50) });
+        ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Ear) });
         art.HorizontalAlignment = HorizontalAlignment.Center;
         art.VerticalAlignment = VerticalAlignment.Center;
         Children.Add(art);
-        var eq = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-        for (var i = 0; i < 4; i++)
+        SetColumn(equalizer, 2);
+        Children.Add(equalizer);
+    }
+
+    /// <summary>ON: whether this is what the island shows now.</summary>
+    public void Show(NowPlayer? player, bool on)
+    {
+        if (player is not null)
         {
-            bars[i] = new Rectangle { Width = 3, Height = 6, RadiusX = 1.5, RadiusY = 1.5, Margin = new Thickness(1, 0, 1, 0), VerticalAlignment = VerticalAlignment.Center };
-            eq.Children.Add(bars[i]);
+            art.Background = player.Artwork is null ? Ui.Placeholder : new ImageBrush(player.Artwork) { Stretch = Stretch.UniformToFill };
+            equalizer.Tint = player.Tint;
         }
-        SetColumn(eq, 2);
-        Children.Add(eq);
-        timer.Tick += (_, _) => Animate();
-    }
-
-    public void Show(NowPlayer? player)
-    {
-        playing = player?.IsPlaying == true;
-        if (player is null) return;
-        art.Background = player.Artwork is null
-            ? new LinearGradientBrush(Ui.Rgb(255, 55, 95), Ui.Rgb(94, 92, 230), 45)
-            : new ImageBrush(player.Artwork) { Stretch = Stretch.UniformToFill };
-        tint = player.Tint;
-        foreach (var b in bars) b.Fill = new SolidColorBrush(tint);
-        if (playing && IsVisible) timer.Start(); else timer.Stop();
-    }
-
-    public void Active(bool on)
-    {
-        if (on && playing) timer.Start(); else timer.Stop();
-    }
-
-    void Animate()
-    {
-        var t = Environment.TickCount64 / 1000.0;
-        for (var i = 0; i < 4; i++)
-            bars[i].Height = 5 + 11 * (Math.Sin(t * 5.5 + i * 1.4) + 1) / 2;
+        equalizer.Playing = on && player?.IsPlaying == true;
     }
 }
 
-/// <summary>Volume or brightness, as one centred row: icon, bar, number.</summary>
+/// <summary>
+/// Five thin bars that dance while music plays, none in step with another, and settle into a row of dots when it stops.
+/// </summary>
+sealed class Equalizer : StackPanel
+{
+    const double Tall = 14, Thin = 2.5;
+    static readonly (double[] Heights, double Seconds)[] dances =
+    {
+        (new[] { 0.35, 0.8, 0.5, 0.95, 0.4, 0.65, 0.35 }, 1.9), (new[] { 0.7, 0.4, 1, 0.55, 0.85, 0.45, 0.7 }, 1.6),
+        (new[] { 1, 0.6, 0.85, 0.4, 1, 0.7, 1 }, 2.1), (new[] { 0.5, 0.95, 0.45, 0.8, 0.35, 0.9, 0.5 }, 1.75),
+        (new[] { 0.4, 0.65, 0.3, 0.75, 0.5, 0.35, 0.4 }, 2.0),
+    };
+    readonly Rectangle[] bars = new Rectangle[dances.Length];
+    Color tint;
+    bool playing;
+
+    public Equalizer()
+    {
+        Orientation = Orientation.Horizontal;
+        HorizontalAlignment = HorizontalAlignment.Center;
+        VerticalAlignment = VerticalAlignment.Center;
+        for (var i = 0; i < bars.Length; i++)
+        {
+            bars[i] = new Rectangle
+            {
+                Width = Thin, Height = Thin, RadiusX = Thin / 2, RadiusY = Thin / 2, VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(i == 0 ? 0 : 1.75, 0, 0, 0),
+            };
+            Children.Add(bars[i]);
+        }
+        Height = Tall;
+    }
+
+    public Color Tint
+    {
+        set
+        {
+            if (value == tint) return;
+            tint = value;
+            foreach (var bar in bars) bar.Fill = Ui.Brush(tint);
+        }
+    }
+
+    public bool Playing
+    {
+        set
+        {
+            if (value == playing) return;
+            playing = value;
+            for (var i = 0; i < bars.Length; i++)
+            {
+                var (heights, seconds) = dances[i];
+                AnimationTimeline move;
+                if (playing && !Ui.Still)
+                {
+                    var dance = new DoubleAnimationUsingKeyFrames { Duration = TimeSpan.FromSeconds(seconds), RepeatBehavior = RepeatBehavior.Forever };
+                    var ease = new SineEase { EasingMode = EasingMode.EaseInOut };
+                    for (var k = 0; k < heights.Length; k++)
+                        dance.KeyFrames.Add(new EasingDoubleKeyFrame(heights[k] * Tall, KeyTime.FromPercent(k / (heights.Length - 1.0)), ease));
+                    move = dance;
+                    Timeline.SetDesiredFrameRate(move, 30);
+                }
+                else move = new DoubleAnimation(playing ? heights[0] * Tall : Thin, TimeSpan.FromMilliseconds(250));
+                bars[i].BeginAnimation(HeightProperty, move);
+            }
+        }
+    }
+}
+
+/// <summary>Volume or brightness: what it is, and how much.</summary>
 sealed class HudView : Grid
 {
-    readonly TextBlock icon = Ui.Glyph(Ui.Volume, 13);
-    readonly Border track = new() { Height = 5, CornerRadius = new CornerRadius(3), Background = Ui.White(0.2) };
-    readonly Border fill = new() { Height = 5, CornerRadius = new CornerRadius(3), HorizontalAlignment = HorizontalAlignment.Left };
-    readonly TextBlock number = Ui.Label("0", 11, FontWeights.SemiBold);
+    readonly TextBlock icon = Ui.Glyph(Ui.Volume, 14);
+    readonly Border track = new() { Height = 6, CornerRadius = new CornerRadius(3), Background = Ui.White(0.22) };
+    readonly Border fill = new() { Height = 6, CornerRadius = new CornerRadius(3), HorizontalAlignment = HorizontalAlignment.Left, Background = Brushes.White };
     double level;
 
     public HudView()
     {
-        Margin = new Thickness(16, 0, 16, 0);
-        ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(22) });
+        Margin = new Thickness(14, 0, 14, 0);
+        ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(20) });
         ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(30) });
         Children.Add(icon);
-        var bar = new Grid { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 8, 0) };
+        var bar = new Grid { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) };
         bar.Children.Add(track);
         bar.Children.Add(fill);
         bar.SizeChanged += (_, _) => Layout();
         SetColumn(bar, 1);
         Children.Add(bar);
-        number.HorizontalAlignment = HorizontalAlignment.Right;
-        number.VerticalAlignment = VerticalAlignment.Center;
-        number.Typography.NumeralAlignment = FontNumeralAlignment.Tabular;
-        SetColumn(number, 2);
-        Children.Add(number);
     }
 
     public void Show(HudKind kind, double value, bool muted)
     {
-        level = Math.Clamp(value, 0, 1);
-        var color = kind == HudKind.Brightness ? Ui.Brush(Ui.Yellow) : Brushes.White;
-        icon.Text = kind == HudKind.Brightness ? Ui.Brightness : muted || level == 0 ? Ui.Mute : Ui.Volume;
-        icon.Foreground = color;
-        fill.Background = color;
-        number.Text = muted ? "0" : $"{Math.Round(level * 100)}";
-        if (muted) level = 0;
+        level = muted ? 0 : Math.Clamp(value, 0, 1);
+        icon.Text = kind == HudKind.Brightness ? Ui.Brightness : level == 0 ? Ui.Mute : Ui.Volume;
+        System.Windows.Automation.AutomationProperties.SetName(this,
+            $"{(kind == HudKind.Brightness ? "Brightness" : "Volume")}: {(muted ? "muted" : $"{Math.Round(level * 100)} percent")}");
         Layout();
     }
 
     void Layout()
     {
-        if (fill.Parent is FrameworkElement bar) fill.Width = Math.Max(bar.ActualWidth * level, 0);
+        if (fill.Parent is FrameworkElement bar) fill.Width = level < 0.001 ? 0 : Math.Max(bar.ActualWidth * level, 6);
     }
 }
 
 /// <summary>
-/// A banner: an icon in a coloured circle, a title and a line under it, and up to two buttons, centred. A ringing
-/// banner (a timer or alarm going off) shakes its bell and glows until it is answered.
+/// A banner. News that fits in a few words, with nothing to press, is one line in the closed island, which only widens
+/// for it: "Charging" on the left, "82%" on the right. The rest is a card: a round icon, a title and a line under it, and
+/// up to two buttons at the end. A ringing banner (a timer or alarm going off) shakes its bell until it is answered.
 /// </summary>
 sealed class BannerView : Grid
 {
+    const double StatusMargin = 12, StatusIcon = 20, StatusGap = 7;
+    public const double CardMargin = 14, CardIcon = 36, CardHeight = 64;
+
+    static bool Plain(Banner b) => b.Action is null && b.SecondAction is null && !b.Ringing && !b.Controller;
+
+    /// <summary>How wide the closed island grows for a banner of a few words, or null for one that needs a card.</summary>
+    public static double? StatusWidth(Banner b)
+    {
+        if (!Plain(b)) return null;
+        double left = Ui.Measure(b.Title, 13, FontWeights.SemiBold), right = Ui.Measure(b.Subtitle, 13, FontWeights.SemiBold);
+        if (left > 170 || right > 130) return null;
+        return Math.Max(StatusMargin + StatusIcon + StatusGap + left + (right > 0 ? 24 + right : 0) + StatusMargin, 200);
+    }
+
+    /// <summary>How wide a card is: as wide as its words and buttons, within reason.</summary>
+    public static double CardWidth(Banner b)
+    {
+        var words = Math.Max(Ui.Measure(b.Title, 14, FontWeights.SemiBold), Ui.Measure(b.Subtitle, 12, FontWeights.Normal));
+        double buttons = 0;
+        foreach (var action in new[] { b.Action, b.SecondAction })
+            if (action is not null) buttons += b.Ringing ? 44 : Ui.Measure(action.Title, 12, FontWeights.SemiBold) + 36;
+        return Math.Clamp(CardMargin * 2 + CardIcon + 12 + words + 8 + (buttons > 0 ? buttons + 12 : 0), 280, 460);
+    }
+
     public void Show(Banner banner, Action dismiss)
     {
         Children.Clear();
-        var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-        var dot = new Border
-        {
-            Width = 32, Height = 32, CornerRadius = new CornerRadius(16),
-            Background = new LinearGradientBrush(banner.Tint, Ui.Rgb((byte)(banner.Tint.R * 0.8), (byte)(banner.Tint.G * 0.8), (byte)(banner.Tint.B * 0.8)), 90),
-            Effect = Ui.Glow(banner.Tint, 14, 0.6),
-            Child = Ui.Glyph(banner.Glyph, 15),
-            VerticalAlignment = VerticalAlignment.Center,
-        };
-        if (banner.SteamController)
-        {
-            var face = new Grid();
-            face.Children.Add(Ui.Glyph(banner.Glyph, 22));
-            foreach (var left in new[] { true, false })
-                face.Children.Add(new Ellipse { Width = 7, Height = 7, Stroke = Brushes.White,
-                    StrokeThickness = 1, HorizontalAlignment = left ? HorizontalAlignment.Left : HorizontalAlignment.Right,
-                    VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(5, 0, 5, 0) });
-            dot.Child = face;
-        }
-        if (banner.Controller && SystemParameters.ClientAreaAnimation) FloatController(dot);
-        else if (banner.Ringing) Shake(dot);
-        row.Children.Add(dot);
-        var text = new StackPanel { Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, MaxWidth = 230 };
-        text.Children.Add(Ui.Label(banner.Title, 13, FontWeights.SemiBold));
-        if (banner.Subtitle.Length > 0) text.Children.Add(Ui.Label(banner.Subtitle, 11, FontWeights.Normal, 0.62));
-        row.Children.Add(text);
-        if (banner.SecondAction is { } second) row.Children.Add(Button(second, false, dismiss, 12));
-        if (banner.Action is { } action) row.Children.Add(Button(action, true, dismiss, banner.SecondAction is null ? 12 : 6));
-        Children.Add(row);
+        ColumnDefinitions.Clear();
+        ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        // Laid out at the size it ends up, and the island's shape uncovers it.
+        HorizontalAlignment = HorizontalAlignment.Center;
+        if (StatusWidth(banner) is { } width) Status(banner, width);
+        else Card(banner, dismiss);
     }
 
-    static Border Button(BannerAction action, bool primary, Action dismiss, double left)
+    void Status(Banner banner, double width)
     {
-        var ink = primary ? Brushes.Black : Brushes.White;
-        var label = new StackPanel { Orientation = Orientation.Horizontal };
-        label.Children.Add(Ui.Glyph(action.Glyph, 11, ink));
-        label.Children.Add(new TextBlock
+        Width = width;
+        var icon = Ui.Glyph(banner.Glyph, 14, Ui.Brush(banner.Tint));
+        icon.Width = StatusIcon;
+        icon.Margin = new Thickness(StatusMargin, 0, StatusGap, 0);
+        Children.Add(icon);
+        var title = Ui.Label(banner.Title, 13, FontWeights.SemiBold);
+        title.VerticalAlignment = VerticalAlignment.Center;
+        SetColumn(title, 1);
+        Children.Add(title);
+        if (banner.Subtitle.Length == 0) return;
+        // A figure is the news, so it gets the colour; words only add to it.
+        var figure = Ui.Label(banner.Subtitle, 13, FontWeights.SemiBold, Ui.Second);
+        if (char.IsDigit(banner.Subtitle[0])) figure.Foreground = Ui.Brush(banner.Tint);
+        figure.VerticalAlignment = VerticalAlignment.Center;
+        figure.Margin = new Thickness(0, 0, StatusMargin, 0);
+        figure.Typography.NumeralAlignment = FontNumeralAlignment.Tabular;
+        SetColumn(figure, 2);
+        Children.Add(figure);
+    }
+
+    void Card(Banner banner, Action dismiss)
+    {
+        Width = CardWidth(banner);
+        var face = new Grid();
+        face.Children.Add(Ui.Glyph(banner.Glyph, banner.SteamController ? 22 : 16, Ui.Brush(banner.Tint)));
+        if (banner.SteamController)
+            foreach (var left in new[] { true, false })
+                face.Children.Add(new Ellipse { Width = 7, Height = 7, Stroke = Ui.Brush(banner.Tint),
+                    StrokeThickness = 1, HorizontalAlignment = left ? HorizontalAlignment.Left : HorizontalAlignment.Right,
+                    VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 6, 0) });
+        var disc = Ui.Disc(face, banner.Tint, CardIcon);
+        disc.Margin = new Thickness(CardMargin, 0, 12, 0);
+        if (banner.Controller && !Ui.Still) FloatController(disc);
+        else if (banner.Ringing && !Ui.Still) Shake(disc);
+        Children.Add(disc);
+
+        var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        text.Children.Add(Ui.Label(banner.Title, 14, FontWeights.SemiBold));
+        if (banner.Subtitle.Length > 0) text.Children.Add(Ui.Label(banner.Subtitle, 12, FontWeights.Normal, Ui.Second));
+        SetColumn(text, 1);
+        Children.Add(text);
+
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, CardMargin, 0), VerticalAlignment = VerticalAlignment.Center };
+        if (banner.SecondAction is { } second) buttons.Children.Add(Button(banner, second, false, dismiss));
+        if (banner.Action is { } action) buttons.Children.Add(Button(banner, action, true, dismiss));
+        SetColumn(buttons, 2);
+        Children.Add(buttons);
+    }
+
+    /// <summary>
+    /// Something ringing wants an answer at once: two round buttons, big enough to hit without aiming. Otherwise a word.
+    /// </summary>
+    static Border Button(Banner banner, BannerAction action, bool primary, Action dismiss)
+    {
+        Border button;
+        if (banner.Ringing)
         {
-            Text = action.Title, FontFamily = Ui.Text, FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = ink,
-            Margin = new Thickness(6, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center,
-        });
-        var normal = primary ? Brushes.White : Ui.White(0.18);
-        var button = Ui.Capsule(new Border
+            button = Ui.Disc(Ui.Glyph(action.Glyph, 14, primary ? Brushes.White : Ui.Brush(banner.Tint)), banner.Tint, CardIcon);
+            if (primary) button.Background = Ui.Brush(Ui.Red);
+        }
+        else
         {
-            Child = label, Background = normal, Padding = new Thickness(10, 5, 10, 5),
-            Margin = new Thickness(left, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, Cursor = Cursors.Hand,
-        });
-        Ui.Hover(button, normal, primary ? Ui.White(0.85) : Ui.White(0.28));
+            var normal = primary ? Brushes.White : Ui.FillHover;
+            button = Ui.Capsule(new Border
+            {
+                Child = new TextBlock
+                {
+                    Text = action.Title, FontFamily = Ui.Text, FontSize = 12, FontWeight = FontWeights.SemiBold,
+                    Foreground = primary ? Brushes.Black : Brushes.White, VerticalAlignment = VerticalAlignment.Center,
+                },
+                Background = normal, Height = 28, Padding = new Thickness(14, 0, 14, 0), VerticalAlignment = VerticalAlignment.Center,
+            });
+            Ui.Hover(button, normal, primary ? Ui.White(0.88) : Ui.White(0.24));
+        }
+        button.Margin = new Thickness(8, 0, 0, 0);
+        button.Cursor = Cursors.Hand;
+        button.ToolTip = action.Title;
+        System.Windows.Automation.AutomationProperties.SetName(button, action.Title);
+        Ui.Press(button);
         button.MouseLeftButtonUp += (_, e) => { e.Handled = true; action.Perform(); dismiss(); };
         return button;
     }
@@ -195,10 +303,10 @@ sealed class BannerView : Grid
         };
     }
 
-    /// <summary>Two quick shakes, then a pause, like a bell, and a glow that breathes.</summary>
+    /// <summary>Two quick shakes, then a pause, like a bell.</summary>
     static void Shake(Border bell)
     {
-        var turn = new RotateTransform(0, 16, 16);
+        var turn = new RotateTransform(0, CardIcon / 2, CardIcon / 2);
         bell.RenderTransform = turn;
         var shake = new DoubleAnimationUsingKeyFrames { Duration = TimeSpan.FromSeconds(1.2), RepeatBehavior = RepeatBehavior.Forever };
         double[] angles = { 0, 16, -14, 12, -9, 6, -3, 0 };
@@ -206,11 +314,5 @@ sealed class BannerView : Grid
             shake.KeyFrames.Add(new EasingDoubleKeyFrame(angles[i], KeyTime.FromTimeSpan(TimeSpan.FromSeconds(i * 0.07))));
         Timeline.SetDesiredFrameRate(shake, 30);
         turn.BeginAnimation(RotateTransform.AngleProperty, shake);
-        if (bell.Effect is System.Windows.Media.Effects.DropShadowEffect glow)
-        {
-            var breathe = new DoubleAnimation(0.35, 0.9, TimeSpan.FromSeconds(0.8)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever };
-            Timeline.SetDesiredFrameRate(breathe, 30);
-            glow.BeginAnimation(System.Windows.Media.Effects.DropShadowEffect.OpacityProperty, breathe);
-        }
     }
 }

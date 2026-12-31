@@ -29,6 +29,9 @@ sealed class MediaView : ITabView
 
     public FrameworkElement Root => root;
 
+    /// <summary>The big player's cover, when that is what shows: the one in the closed island grows into it.</summary>
+    public FrameworkElement? Cover { get; private set; }
+
     public MediaView(MediaService media)
     {
         this.media = media;
@@ -54,9 +57,11 @@ sealed class MediaView : ITabView
         if (!force && key == layoutKey) return;
         layoutKey = key;
         tick = null;
+        Cover = null;
+        if (Ui.Still) move = Move.None;
         FrameworkElement next =
             players.Count == 0 ? Empty()
-            : players.Count == 1 ? Hero(players[0], 132)
+            : players.Count == 1 ? Hero(players[0], 176)
             : focusedId is not null ? Focused(players.First(p => p.Id == focusedId), players.Count)
             : Stack();
         Present(next, move);
@@ -154,7 +159,7 @@ sealed class MediaView : ITabView
         back.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(260)) { BeginTime = arrive });
         grid.Children.Add(back);
 
-        var hero = Hero(p, 112);
+        var hero = Hero(p, 150);
         Grid.SetRow(hero, 1);
         grid.Children.Add(hero);
         return grid;
@@ -176,29 +181,30 @@ sealed class MediaView : ITabView
 
     FrameworkElement Hero(NowPlayer p, double artSize)
     {
-        var row = new Grid { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Stretch };
+        var row = new Grid { Height = artSize, VerticalAlignment = VerticalAlignment.Center };
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(300) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
-        var art = Ui.Artwork(p.Artwork, artSize, Math.Round(artSize * 0.15));
-        art.Effect = Ui.Glow(p.Tint, 30, 0.55);
+        var art = Ui.Artwork(p.Artwork, artSize, 20);
+        Cover = art;
         art.VerticalAlignment = VerticalAlignment.Center;
-        art.Margin = new Thickness(0, 0, 24, 0);
+        art.Margin = new Thickness(0, 0, 20, 0);
         art.RenderTransformOrigin = new Point(0.5, 0.5);
         art.RenderTransform = new ScaleTransform(p.IsPlaying ? 1 : 0.94, p.IsPlaying ? 1 : 0.94);
         row.Children.Add(art);
 
-        var col = new DockPanel { LastChildFill = false };
+        var col = new DockPanel { LastChildFill = false, Margin = new Thickness(0, 2, 0, 2) };
         Grid.SetColumn(col, 1);
         row.Children.Add(col);
 
         var top = new StackPanel();
         var sourceRow = new StackPanel { Orientation = Orientation.Horizontal };
-        sourceRow.Children.Add(SourceChip(p));
+        sourceRow.Children.Add(Source(p));
         sourceRow.Children.Add(new RumbleIndicator(p));
+        sourceRow.Margin = new Thickness(0, 0, 0, 6);
         top.Children.Add(sourceRow);
-        top.Children.Add(Ui.Label(p.Title.Length > 0 ? p.Title : p.AppName, 20, FontWeights.Bold));
-        if (p.Artist.Length > 0) top.Children.Add(Ui.Label(p.Artist, 14, FontWeights.Medium, 0.62));
+        top.Children.Add(Ui.Label(p.Title.Length > 0 ? p.Title : p.AppName, 20, FontWeights.SemiBold));
+        if (p.Artist.Length > 0) top.Children.Add(Ui.Label(p.Artist, 14, FontWeights.Normal, Ui.Second));
         DockPanel.SetDock(top, Dock.Top);
         col.Children.Add(top);
 
@@ -209,13 +215,14 @@ sealed class MediaView : ITabView
         var scrub = new Scrubber(p);
         bottom.Children.Add(scrub);
         var times = new Grid { Margin = new Thickness(0, 2, 0, 0) };
-        var now = Ui.Label("0:00", 10, FontWeights.Medium, 0.5);
-        var left = Ui.Label("-0:00", 10, FontWeights.Medium, 0.5);
+        var now = Ui.Label("0:00", 11, FontWeights.Medium, Ui.Second);
+        var left = Ui.Label("-0:00", 11, FontWeights.Medium, Ui.Second);
         left.HorizontalAlignment = HorizontalAlignment.Right;
+        now.Typography.NumeralAlignment = left.Typography.NumeralAlignment = FontNumeralAlignment.Tabular;
         times.Children.Add(now);
         times.Children.Add(left);
         bottom.Children.Add(times);
-        bottom.Children.Add(Controls(p, 17, 25, 30));
+        bottom.Children.Add(Controls(p, 26));
 
         tick = () =>
         {
@@ -253,8 +260,7 @@ sealed class MediaView : ITabView
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-        var art = Ui.Artwork(p.Artwork, 52, 11);
-        art.Effect = Ui.Glow(p.Tint, 16, 0.45);
+        var art = Ui.Artwork(p.Artwork, 52, 12);
         art.Margin = new Thickness(0, 0, 14, 0);
         grid.Children.Add(art);
 
@@ -262,15 +268,16 @@ sealed class MediaView : ITabView
         Grid.SetColumn(text, 1);
         var source = new StackPanel { Orientation = Orientation.Horizontal };
         if (p.AppIcon is not null) source.Children.Add(new Image { Source = p.AppIcon, Width = 11, Height = 11, Margin = new Thickness(0, 0, 5, 0) });
-        source.Children.Add(Ui.Label(p.AppName, 10, FontWeights.SemiBold, 0.6));
+        source.Children.Add(Ui.Label(p.AppName, 10, FontWeights.SemiBold, Ui.Second));
         source.Children.Add(new RumbleIndicator(p));
         text.Children.Add(source);
-        text.Children.Add(Ui.Label(p.Title.Length > 0 ? p.Title : p.AppName, 14, FontWeights.Bold));
-        if (p.Artist.Length > 0) text.Children.Add(Ui.Label(p.Artist, 12, FontWeights.Medium, 0.6));
+        text.Children.Add(Ui.Label(p.Title.Length > 0 ? p.Title : p.AppName, 14, FontWeights.SemiBold));
+        if (p.Artist.Length > 0) text.Children.Add(Ui.Label(p.Artist, 12, FontWeights.Medium, Ui.Second));
         grid.Children.Add(text);
 
-        var controls = Controls(p, 12, 18, 14);
-        controls.Margin = new Thickness(8, 0, 4, 0);
+        var controls = Controls(p, 19);
+        controls.Margin = new Thickness(8, 0, 0, 0);
+        controls.VerticalAlignment = VerticalAlignment.Center;
         Grid.SetColumn(controls, 2);
         grid.Children.Add(controls);
 
@@ -280,12 +287,12 @@ sealed class MediaView : ITabView
         {
             Child = grid,
             Padding = new Thickness(10),
-            CornerRadius = new CornerRadius(16),
-            Background = Ui.White(0.07),
+            CornerRadius = new CornerRadius(20),
+            Background = Ui.Fill,
             Margin = new Thickness(0, 0, 0, 8),
             ClipToBounds = true,
         };
-        Ui.Hover(card, Ui.White(0.07), Ui.White(0.11));
+        Ui.Hover(card, Ui.Fill, Ui.FillHover);
         // The buttons handle their own clicks; anywhere else on the card grows it.
         card.Cursor = Cursors.Hand;
         card.ToolTip = "Show this player";
@@ -302,14 +309,18 @@ sealed class MediaView : ITabView
         return (shell, Update);
     }
 
-    static StackPanel Controls(NowPlayer p, double side, double middle, double gap)
+    /// <summary>
+    /// Back, play or pause, and on. Each has a disc that shows under the pointer, and the first one's symbol, not its disc,
+    /// lines up with what is above.
+    /// </summary>
+    static StackPanel Controls(NowPlayer p, double size)
     {
-        var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 4, 0, 0) };
-        row.Children.Add(Available(Control(Ui.Previous, side, p.Previous), p.CanPrevious));
-        var play = Control(p.IsPlaying ? Ui.Pause : Ui.Play, middle, p.TogglePlayPause);
-        play.Margin = new Thickness(gap, 0, gap, 0);
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(-size * 0.25, 4, 0, 0) };
+        row.Children.Add(Available(Control(Ui.Previous, "Previous", size * 0.7, size * 1.4, p.Previous), p.CanPrevious));
+        var play = Control(p.IsPlaying ? Ui.Pause : Ui.Play, p.IsPlaying ? "Pause" : "Play", size, size * 1.4, p.TogglePlayPause);
+        play.Margin = new Thickness(size * 0.3, 0, size * 0.3, 0);
         row.Children.Add(play);
-        row.Children.Add(Available(Control(Ui.Next, side, p.Next), p.CanNext));
+        row.Children.Add(Available(Control(Ui.Next, "Next", size * 0.7, size * 1.4, p.Next), p.CanNext));
         return row;
     }
 
@@ -324,28 +335,29 @@ sealed class MediaView : ITabView
         return control;
     }
 
-    static Border Control(string glyph, double size, Action action)
+    static Border Control(string glyph, string label, double size, double reach, Action action)
     {
-        var b = new Border { Width = size + 16, Height = size + 10, Background = Brushes.Transparent, Cursor = Cursors.Hand, Child = Ui.Glyph(glyph, size) };
-        b.MouseEnter += (_, _) => b.Opacity = 0.75;
-        b.MouseLeave += (_, _) => b.Opacity = 1;
+        var b = new Border
+        {
+            Width = reach, Height = reach, CornerRadius = new CornerRadius(reach / 2), Background = Brushes.Transparent,
+            Cursor = Cursors.Hand, Child = Ui.Glyph(glyph, size), ToolTip = label,
+        };
+        System.Windows.Automation.AutomationProperties.SetName(b, label);
+        Ui.Hover(b, Brushes.Transparent, Ui.Fill);
+        Ui.Press(b);
         b.MouseLeftButtonUp += (_, e) => { e.Handled = true; action(); };
         return b;
     }
 
-    static FrameworkElement SourceChip(NowPlayer p)
+    /// <summary>The app it comes from, quietly.</summary>
+    static FrameworkElement Source(NowPlayer p)
     {
         var row = new StackPanel { Orientation = Orientation.Horizontal };
-        if (p.AppIcon is not null) row.Children.Add(new Image { Source = p.AppIcon, Width = 12, Height = 12, Margin = new Thickness(0, 0, 5, 0) });
-        row.Children.Add(Ui.Label(p.AppName, 10, FontWeights.SemiBold, 0.7));
-        return Ui.Capsule(new Border
-        {
-            Child = row,
-            Background = Ui.White(0.12),
-            Padding = new Thickness(7, 3, 7, 3),
-            Margin = new Thickness(0, 0, 0, 6),
-            HorizontalAlignment = HorizontalAlignment.Left,
-        });
+        if (p.AppIcon is not null) row.Children.Add(new Image { Source = p.AppIcon, Width = 15, Height = 15, Margin = new Thickness(0, 0, 5, 0) });
+        var name = Ui.Label(p.AppName, 12, FontWeights.Medium, Ui.Second);
+        name.VerticalAlignment = VerticalAlignment.Center;
+        row.Children.Add(name);
+        return row;
     }
 
     static string Format(double seconds)
@@ -358,8 +370,8 @@ sealed class MediaView : ITabView
     sealed class Scrubber : Grid
     {
         readonly NowPlayer player;
-        readonly Border track = new() { CornerRadius = new CornerRadius(3), Background = Ui.White(0.18), Height = 5 };
-        readonly Border fill = new() { CornerRadius = new CornerRadius(3), Background = Brushes.White, Height = 5, HorizontalAlignment = HorizontalAlignment.Left };
+        readonly Border track = new() { CornerRadius = new CornerRadius(3), Background = Ui.White(0.18), Height = 6 };
+        readonly Border fill = new() { CornerRadius = new CornerRadius(3), Background = Brushes.White, Height = 6, HorizontalAlignment = HorizontalAlignment.Left };
         double? dragging;
 
         public double DisplayPosition => dragging is { } f ? f * player.Duration : player.LivePosition;
@@ -386,17 +398,24 @@ sealed class MediaView : ITabView
                 ReleaseMouseCapture();
                 player.Seek(f * player.Duration);
                 dragging = null;
-                track.Height = fill.Height = 5;
-                fill.Effect = null;
+                Thick(false);
                 Update();
             };
+        }
+
+        void Thick(bool on)
+        {
+            foreach (var bar in new[] { track, fill })
+            {
+                bar.CornerRadius = new CornerRadius(on ? 5 : 3);
+                bar.BeginAnimation(HeightProperty, new DoubleAnimation(on ? 10 : 6, TimeSpan.FromMilliseconds(160)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
+            }
         }
 
         void Drag(double x)
         {
             dragging = Math.Clamp(x / Math.Max(ActualWidth, 1), 0, 1);
-            track.Height = fill.Height = 8;
-            fill.Effect = Ui.Glow(player.Tint, 8, 0.8);
+            Thick(true);
             Update();
         }
 

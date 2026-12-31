@@ -12,10 +12,10 @@ sealed class SystemView : ITabView
 {
     readonly SystemStats stats;
     readonly StackPanel root = new() { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-    readonly Gauge cpu = new("CPU", Ui.Mint, Ui.Green);
-    readonly Gauge memory = new("Memory", Ui.Yellow, Ui.Orange);
-    readonly Gauge disk = new("Disk", Ui.Rgb(100, 210, 255), Ui.Blue);
-    readonly Gauge battery = new("Battery", Ui.Green, Ui.Mint);
+    readonly Gauge cpu = new("CPU", Ui.Green);
+    readonly Gauge memory = new("Memory", Ui.Orange);
+    readonly Gauge disk = new("Disk", Ui.Blue);
+    readonly Gauge battery = new("Battery", Ui.Green);
 
     public FrameworkElement Root => root;
 
@@ -51,7 +51,7 @@ sealed class SystemView : ITabView
         {
             battery.Visibility = Visibility.Visible;
             battery.Title = stats.Charging ? "Charging" : "Battery";
-            battery.Colors(level <= 20 && !stats.Charging ? Ui.Red : Ui.Green, level <= 20 && !stats.Charging ? Ui.Orange : Ui.Mint);
+            battery.Tint(level <= 20 && !stats.Charging ? Ui.Red : Ui.Green);
             battery.Set(level / 100.0, $"{level}%");
         }
         else battery.Visibility = Visibility.Collapsed;
@@ -59,38 +59,39 @@ sealed class SystemView : ITabView
 
     sealed class Gauge : StackPanel
     {
-        const double Size = 82, Line = 7;
+        const double Size = 88, Line = 8;
+        readonly Ellipse track = new() { StrokeThickness = Line };
         readonly Path arc = new() { StrokeThickness = Line, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round };
-        readonly TextBlock number = Ui.Label("0", 20, FontWeights.SemiBold);
+        readonly TextBlock number = Ui.Label("0", 22, FontWeights.SemiBold);
         readonly TextBlock title;
-        readonly TextBlock detail = Ui.Label("", 10, FontWeights.Normal, 0.5);
+        readonly TextBlock detail = Ui.Label("", 11, FontWeights.Normal, Ui.Second);
 
         public string Title { set => title.Text = value; }
 
-        public Gauge(string name, Color a, Color b)
+        public Gauge(string name, Color color)
         {
             Margin = new Thickness(13, 0, 13, 0);
             MinWidth = 90;
             var ring = new Grid { Width = Size, Height = Size, HorizontalAlignment = HorizontalAlignment.Center };
-            ring.Children.Add(new Ellipse { Stroke = Ui.White(0.12), StrokeThickness = Line });
+            ring.Children.Add(track);
             ring.Children.Add(arc);
             number.HorizontalAlignment = HorizontalAlignment.Center;
             number.VerticalAlignment = VerticalAlignment.Center;
             ring.Children.Add(number);
             Children.Add(ring);
-            title = Ui.Label(name, 12, FontWeights.SemiBold);
+            title = Ui.Label(name, 13, FontWeights.SemiBold);
             title.HorizontalAlignment = HorizontalAlignment.Center;
             title.Margin = new Thickness(0, 8, 0, 1);
             Children.Add(title);
             detail.HorizontalAlignment = HorizontalAlignment.Center;
             Children.Add(detail);
-            Colors(a, b);
+            Tint(color);
         }
 
-        public void Colors(Color a, Color b)
+        public void Tint(Color color)
         {
-            arc.Stroke = new LinearGradientBrush(a, b, 45);
-            arc.Effect = Ui.Glow(a, 10, 0.5);
+            arc.Stroke = Ui.Brush(color);
+            track.Stroke = Ui.Brush(Ui.Rgb(color.R, color.G, color.B, 64));
         }
 
         public void Set(double value, string text)

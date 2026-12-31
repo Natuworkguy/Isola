@@ -48,7 +48,7 @@ public sealed class Settings
 
     // Look
     public IslandStyle Style { get; set; } = IslandStyle.Floating;
-    public IslandMaterial Material { get; set; } = IslandMaterial.Glass;
+    public IslandMaterial Material { get; set; } = IslandMaterial.Solid;
     public bool TintFromArtwork { get; set; } = true;
     public bool HideWhenIdle { get; set; } = false;
     public bool HideInFullScreen { get; set; } = true;

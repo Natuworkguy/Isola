@@ -2,6 +2,7 @@ name: Island pictures
 on:
   push:
     branches: [island-look]
+    paths: ["macOS/**", ".github/workflows/look.yml"]
 permissions:
   contents: write
 jobs:
