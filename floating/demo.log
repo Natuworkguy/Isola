@@ -1,0 +1,72 @@
+2.51 step 01-idle
+4.09 shot 01-idle
+4.55 step 02-music
+6.02 shot 02-music
+6.42 step 03-music-and-timer
+7.88 shot 03-music-and-timer
+8.28 step 04-open-home
+10.19 shot 04-open-home
+10.66 step 04b-widgets
+12.10 shot 04b-widgets
+12.50 step 04c-widgets
+13.96 shot 04c-widgets
+14.36 step 04d-widgets
+15.83 shot 04d-widgets
+16.23 step 04e-widgets
+17.69 shot 04e-widgets
+18.23 step 05-media
+19.66 shot 05-media
+20.06 step 06-system
+21.51 shot 06-system
+21.96 step 07-tools
+23.40 shot 07-tools
+23.80 step 08-tray
+25.25 shot 08-tray
+25.66 step 09-clipboard
+27.10 shot 09-clipboard
+27.50 step 10-back-to-media
+28.24 shot 10-back-to-media
+28.64 step 11-closed-again
+30.16 shot 11-closed-again
+30.57 step 12-steps
+32.05 shot 12-steps
+32.53 step 13-steps-done
+33.98 shot 13-steps-done
+34.38 step 14-after-steps
+35.81 shot 14-after-steps
+36.24 step 15-charging
+38.26 shot 15-charging
+38.74 step 16-drive
+40.97 shot 16-drive
+41.37 step 17-ringing
+43.63 shot 17-ringing
+44.04 step 18-volume
+44.91 shot 18-volume
+46.05 step 19-volume-up
+47.50 shot 19-volume-up
+47.92 step 20-privacy
+49.82 shot 20-privacy
+50.23 step 21-timer-gone
+51.75 shot 21-timer-gone
+52.22 step 22-open-from-music
+53.88 shot 22-open-from-music
+54.45 step 23-back
+55.88 shot 23-back
+56.28 step 24-paused
+56.50 24-paused failed System.InvalidOperationException: Specified element is already the logical child of another element. Disconnect it first.
+   at System.Windows.FrameworkElement.ChangeLogicalParent(DependencyObject newParent)
+   at System.Windows.FrameworkElement.AddLogicalChild(Object child)
+   at System.Windows.Controls.UIElementCollection.AddInternal(UIElement element)
+   at Isola.Views.HomeView.MediaWidget.MediaChanged() in D:\a\Isola\Isola\Windows\Isola\Views\HomeView.cs:line 1197
+   at Isola.Views.HomeView.<>c.<.ctor>b__41_12(Widget w) in D:\a\Isola\Isola\Windows\Isola\Views\HomeView.cs:line 177
+   at Isola.Views.HomeView.Each(Action`1 action) in D:\a\Isola\Isola\Windows\Isola\Views\HomeView.cs:line 189
+   at Isola.Views.HomeView.<.ctor>b__41_6() in D:\a\Isola\Isola\Windows\Isola\Views\HomeView.cs:line 177
+   at Isola.Services.MediaService.Reorder() in D:\a\Isola\Isola\Windows\Isola\Services\MediaService.cs:line 280
+   at Isola.Services.MediaService.SetLinked(String id, NowPlayer player) in D:\a\Isola\Isola\Windows\Isola\Services\MediaService.cs:line 185
+   at Isola.Demo.Song(Boolean playing) in D:\a\Isola\Isola\Windows\Isola\Demo.cs:line 43
+   at Isola.Demo.<>c.<Run>b__5_26() in D:\a\Isola\Isola\Windows\Isola\Demo.cs:line 91
+   at Isola.Demo.<Run>g__Step|5_1(String name, Action act, Double hold) in D:\a\Isola\Isola\Windows\Isola\Demo.cs:line 54
+57.74 shot 24-paused
+58.14 step 25-gone
+60.76 shot 25-gone
+61.17 done
