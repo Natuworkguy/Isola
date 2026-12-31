@@ -1,0 +1,67 @@
+0.00 mode 800x600 pixels 800x600
+0.00 mode 960x540 pixels 960x540
+0.00 mode 1024x576 pixels 1024x576
+0.00 mode 1024x768 pixels 1024x768
+0.00 mode 1280x720 pixels 1280x720
+0.00 mode 1280x960 pixels 1280x960
+0.00 mode 1344x756 pixels 1344x756
+0.00 mode 1344x1008 pixels 1344x1008
+0.00 mode 1600x900 pixels 1600x900
+0.00 mode 1600x1200 pixels 1600x1200
+0.00 mode 1920x1080 pixels 1920x1080
+0.00 mode 640x480 pixels 640x480
+1.59 screen (0.0, 0.0, 1024.0, 768.0) scale 1.0 os Version 26.7.3 (Build 25G342)
+4.35 step 01-idle
+5.50 shot 01-idle
+5.95 step 02-music
+8.03 shot 02-music
+8.23 step 03-music-and-timer
+10.41 shot 03-music-and-timer
+10.41 step 04-open-home
+12.46 shot 04-open-home
+12.85 step 04b-widgets
+14.02 shot 04b-widgets
+14.43 step 04c-widgets
+16.22 shot 04c-widgets
+16.22 step 04d-widgets
+17.65 shot 04d-widgets
+18.19 step 05-media
+19.34 shot 05-media
+19.83 step 06-system
+21.34 shot 06-system
+21.81 step 07-tools
+23.22 shot 07-tools
+23.62 step 08-tray
+25.00 shot 08-tray
+25.34 step 09-clipboard
+26.72 shot 09-clipboard
+27.35 step 11-closed-again
+28.35 shot 11-closed-again
+28.85 step 12-steps
+30.97 shot 12-steps
+31.45 step 13-steps-done
+32.60 shot 13-steps-done
+33.10 step 14-after-steps
+34.15 shot 14-after-steps
+34.60 step 15-charging
+36.25 shot 15-charging
+36.58 step 16-drive
+38.84 shot 16-drive
+39.45 step 17-ringing
+41.56 shot 17-ringing
+41.87 step 18-volume
+42.87 shot 18-volume
+43.25 step 19-volume-up
+44.66 shot 19-volume-up
+44.83 step 20-privacy
+46.73 shot 20-privacy
+47.46 step 21-timer-gone
+48.78 shot 21-timer-gone
+48.99 step 22-paused
+49.94 shot 22-paused
+50.26 step 23-gone
+52.75 shot 23-gone
+53.26 step 24-calendar
+63.61 shot 24-calendar
+63.80 done
+floating exit 0
