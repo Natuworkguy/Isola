@@ -65,8 +65,7 @@ static class Demo
         await Step("02-music", () => Song(true));
         await Step("03-music-and-timer", () => Views.Countdown_Start(TimeSpan.FromMinutes(5)));
         await Step("04-open-home", () => island.OpenTab(IslandTab.Home), 2.2);
-        foreach (var (name, ids) in new[] { ("04b", "analog,world,date,month,progress"), ("04c", "timer,focus,stopwatch,uptime,disk"), ("04d", "awake,moon,dice,counter,shortcuts"), ("04e", "network,clipboard,tray,colors,mixer") })
-            await Step(name + "-widgets", () => { Settings.Current.HomeWidgets = ids.Split(',').ToList(); Settings.Save(); });
+        if (Environment.GetEnvironmentVariable("ISOLA_QUICK") is not null) { Hub.Quit(); return; }
         await Step("05-media", () => { island.OpenTab(IslandTab.Media); });
         await Step("06-system", () => island.OpenTab(IslandTab.System));
         await Step("07-tools", () => island.OpenTab(IslandTab.Tools));

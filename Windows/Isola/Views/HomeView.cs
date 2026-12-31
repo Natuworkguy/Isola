@@ -144,6 +144,8 @@ sealed class HomeView : ITabView
 
         row.LayoutTransform = rowScale;
         rowScroll = HorizontalScroller(row);
+        // Each widget brings half the gap around it, which the ends of the row don't need.
+        rowScroll.Margin = new Thickness(-5, 0, -5, 0);
         rowHost.Children.Add(rowScroll);
         emptyHint = Hint(Ui.Tiles, "No widgets", "Click the pencil to add some.");
         dropHint = new Grid

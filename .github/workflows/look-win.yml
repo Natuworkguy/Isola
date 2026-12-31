@@ -42,14 +42,19 @@ jobs:
           [W]::SystemParametersInfo(20, 0, "$pwd\macOS\Look\light.jpg", 3); [W]::SetCursorPos(5, 700)
           # A server starts with animations off, which the island respects: turn them on, to see it move.
           [W]::Turn(0x1043, 0, [IntPtr]1, 3)
-          (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 2
+          (New-Object -ComObject Shell.Application).MinimizeAll(); Get-Process SystemProperties* -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 2
           Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
           $env:ISOLA_DEMO = "C:\pics"; $env:ISOLA_ASSETS = "$pwd\macOS\Look"
           $w = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds.Width; $x = [int]($w/2 - 380)
-          foreach ($look in "floating","attached") {
+          foreach ($look in "floating","attached","w1","w2","w3","w4") {
             $env:ISOLA_DEMO = "C:\pics\$look"; mkdir $env:ISOLA_DEMO | Out-Null
-            $style = @{ floating = 0; attached = 1 }[$look]
-            "{ `"Onboarded`": true, `"CheckUpdates`": false, `"Style`": $style }" | Set-Content "$env:APPDATA\Isola\settings.json"
+            $style = if ($look -eq "attached") { 1 } else { 0 }
+            $ids = @{ w1 = "analog,world,date,month,progress"; w2 = "timer,focus,stopwatch,uptime,disk"; w3 = "awake,moon,dice,counter,shortcuts"; w4 = "network,clipboard,tray,weather,mixer" }[$look]
+            $w = if ($ids) { ", `"HomeWidgets`": [`"" + ($ids -replace ",", "`",`"") + "`"]" } else { "" }
+            "{ `"Onboarded`": true, `"CheckUpdates`": false, `"Style`": $style$w }" | Set-Content "$env:APPDATA\Isola\settings.json"
+            if ($ids) {
+              $env:ISOLA_QUICK = "1"; $p = Start-Process out\Isola.exe -PassThru; $p.WaitForExit(15000); Stop-Process -Id $p.Id -ErrorAction SilentlyContinue; continue
+            }
             $p = Start-Process out\Isola.exe -PassThru
             & C:\ProgramData\chocolatey\bin\ffmpeg.exe -v error -y -f gdigrab -draw_mouse 0 -framerate 60 -offset_x $x -offset_y 0 -video_size 760x350 -t 66 -i desktop -c:v libx264 -crf 22 -preset veryfast -pix_fmt yuv420p "$env:ISOLA_DEMO\film.mp4"
             $p.WaitForExit(20000); Stop-Process -Id $p.Id -ErrorAction SilentlyContinue; Get-Content "$env:ISOLA_DEMO\demo.log"

@@ -32,9 +32,10 @@ sealed class CollapsedView : Grid
         Children.Add(equalizer);
     }
 
-    /// <summary>ON: whether this is what the island shows now.</summary>
-    public void Show(NowPlayer? player, bool on)
+    /// <summary>ON: whether this is what the island shows now. DOTS: leave room for the privacy dots at the end.</summary>
+    public void Show(NowPlayer? player, bool on, bool dots)
     {
+        if (on) equalizer.Margin = new Thickness(0, 0, dots ? 8 : 0, 0);
         if (player is not null)
         {
             art.Background = player.Artwork is null ? Ui.Placeholder : new ImageBrush(player.Artwork) { Stretch = Stretch.UniformToFill };

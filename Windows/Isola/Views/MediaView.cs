@@ -384,6 +384,7 @@ sealed class MediaView : ITabView
             Cursor = player.CanSeek ? Cursors.Hand : Cursors.Arrow;
             Children.Add(track);
             Children.Add(fill);
+            SizeChanged += (_, _) => Update();
             MouseLeftButtonDown += (_, e) =>
             {
                 if (!player.CanSeek || player.Duration <= 0) return;

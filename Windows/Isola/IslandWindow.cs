@@ -919,10 +919,10 @@ sealed class IslandWindow : Window
         // Glass or solid black in every style, floating or attached to the top edge.
         glassAmount.Target = glassy ? 1 : 0;
 
-        collapsed.Show(media.Primary, mode == Mode.Playing);
-        Focus(collapsed, mode == Mode.Playing, 0.8);
         var shownPrivacy = Activities.ShownPrivacy;
         var dots = shownPrivacy.Count > 0 && mode is Mode.Playing or Mode.Activity;
+        collapsed.Show(media.Primary, mode == Mode.Playing, dots);
+        Focus(collapsed, mode == Mode.Playing, 0.8);
         // Kept as it was while it goes out of focus.
         if (mode == Mode.Activity) compactView.Show(Activities.Compact(mediaShown), dots);
         else if (compactView.Opacity < 0.01) compactView.Show(null, false);
@@ -954,7 +954,7 @@ sealed class IslandWindow : Window
         var p = media.Primary;
         var glowOn = mode == Mode.Open && tab == IslandTab.Media && Settings.Current.TintFromArtwork && p?.Artwork is not null;
         if (p is not null) PaintGlow(p.Tint);
-        Ui.FadeTo(glow, glowOn ? 1 : 0, 500);
+        Ui.FadeTo(glow, glowOn ? 1 : 0, mode == Mode.Open ? 500 : 160);
         glow.IsHitTestVisible = false;
 
         var hidden = mode == Mode.Idle
