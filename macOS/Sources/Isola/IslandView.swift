@@ -84,9 +84,9 @@ struct IslandView: View {
     private func island(size: CGSize, shape: IslandShape, glass: Bool,
                         shadow: (opacity: Double, radius: CGFloat, y: CGFloat), rim: Double) -> some View {
         ZStack(alignment: .top) {
-            ArtGlow(monitor: state.nowPlaying, active: state.isExpanded && state.tintFromArt)
+            ArtGlow(monitor: state.nowPlaying, active: state.isExpanded && state.tab == .media && state.tintFromArt)
                 .frame(width: state.expandedSize.width, height: state.expandedSize.height)
-            content
+            content(size)
                 .offset(x: state.nudge)
             if let picture = flight.picture {
                 FlyingArt(progress: flight.progress, from: flight.ear, to: flight.player, image: picture)
@@ -121,7 +121,7 @@ struct IslandView: View {
 
     /// Each kind of content is laid out at the size it ends up, and the shape uncovers it: nothing inside squeezes or
     /// wraps again while the island moves. The closed island's two ends are the exception. They ride its edges.
-    @ViewBuilder private var content: some View {
+    @ViewBuilder private func content(_ size: CGSize) -> some View {
         switch stage {
         case .open:
             ExpandedView()
@@ -143,10 +143,12 @@ struct IslandView: View {
         case .level:
             if let hud = state.hud {
                 HUDView(hud: hud, notchGap: state.notchGap)
+                    .frame(width: max(size.width, 0), height: max(size.height, 0))
                     .transition(.focus(scale: 0.96, anchor: .center))
             }
         case .closed:
             CollapsedView(monitor: state.nowPlaying, artAway: flight.picture != nil)
+                .frame(width: max(size.width, 0), height: max(size.height, 0))
                 .transition(.focus(scale: 0.96, anchor: .center))
         }
     }

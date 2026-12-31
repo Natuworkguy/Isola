@@ -108,7 +108,7 @@ enum HomeWidget: String, CaseIterable, Identifiable {
 
     /// Wide widgets take the room of two.
     var wide: Bool { self == .media || self == .calendar || self == .tv }
-    var width: CGFloat { wide ? 222 : 108 }
+    var width: CGFloat { wide ? 234 : 112 }
 
     static let defaults: [HomeWidget] = [.clock, .media, .battery, .system]
 

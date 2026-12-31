@@ -60,7 +60,8 @@ struct TrayView: View {
                     } label: {
                         pillLabel("Actions", "wand.and.stars")
                     }
-                    .menuStyle(.borderlessButton)
+                    .menuStyle(.button)
+                    .buttonStyle(.press)
                     .menuIndicator(.hidden)
                     .fixedSize()
                     pill("Clear", "xmark") { tray.clear() }

@@ -307,8 +307,9 @@ struct MonthWidget: View {
                     ForEach(0..<7, id: \.self) { i in
                         Text(symbols[i]).font(.system(size: 7, weight: .semibold)).foregroundStyle(Color.islandSecondary)
                     }
-                    ForEach(0..<(lead + days), id: \.self) { i in
-                        let n = i - lead + 1
+                    // Numbered on from the weekdays, or the grid takes the first week for them and leaves it out.
+                    ForEach(7..<(7 + lead + days), id: \.self) { i in
+                        let n = i - 7 - lead + 1
                         Text(n > 0 ? "\(n)" : "")
                             .font(.system(size: 8, weight: n == day ? .bold : .regular).monospacedDigit())
                             .foregroundStyle(n == day ? Color.white : Color.white.opacity(0.75))
