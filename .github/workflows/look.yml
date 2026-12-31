@@ -1,0 +1,44 @@
+name: Island pictures
+on:
+  push:
+    branches: [island-look]
+jobs:
+  pictures:
+    runs-on: macos-26
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        side: [before, after]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Pick the sources
+        run: |
+          grep -q "${{ matrix.side }}" macOS/Look/sides || { echo SKIP=1 >> "$GITHUB_ENV"; exit 0; }
+          if [ "${{ matrix.side }}" = before ]; then rm -rf macOS/Sources; git checkout 97c09d4 -- macOS/Sources; fi
+          cp macOS/Look/Demo.swift macOS/Sources/Isola/
+          python3 - <<'P'
+          p='macOS/Sources/Isola/AppDelegate.swift'; s=open(p).read()
+          s=s.replace("        replaceOtherCopies()\n        Prefs.registerDefaults()\n","        Prefs.registerDefaults()\n        Demo.prepare()\n",1)
+          s=s.replace("        FloatingPlayer.shared.restore()\n    }","        FloatingPlayer.shared.restore()\n        Demo.run()\n    }",1)
+          assert "Demo.prepare" in s and "Demo.run" in s
+          open(p,'w').write(s)
+          P
+      - name: Build
+        if: env.SKIP != '1'
+        run: |
+          sw_vers; swift --version
+          cd macOS && swift build -c release 2>&1 | tail -60
+          APP=/tmp/Isola.app; mkdir -p $APP/Contents/MacOS $APP/Contents/Resources
+          cp .build/release/Isola $APP/Contents/MacOS/; cp Resources/Info.plist $APP/Contents/; cp Resources/MenuIcon* $APP/Contents/Resources/
+          codesign --force --sign - $APP
+      - name: Pictures
+        if: env.SKIP != '1'
+        run: LOOKS="$(cat macOS/Look/looks)" macOS/Look/shoot.sh /tmp/Isola.app/Contents/MacOS/Isola /tmp/out
+      - uses: actions/upload-artifact@v4
+        if: always() && env.SKIP != '1'
+        with:
+          name: ${{ matrix.side }}
+          path: /tmp/out
