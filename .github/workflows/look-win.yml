@@ -38,8 +38,10 @@ jobs:
         shell: pwsh
         run: |
           mkdir C:\pics; mkdir -Force "$env:APPDATA\Isola"
-          Add-Type 'using System.Runtime.InteropServices; public class W { [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int SystemParametersInfo(int a, int b, string c, int d); [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y); }'
+          Add-Type 'using System.Runtime.InteropServices; public class W { [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int SystemParametersInfo(int a, int b, string c, int d); [DllImport("user32.dll", EntryPoint="SystemParametersInfoW")] public static extern int Turn(int a, int b, System.IntPtr c, int d); [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y); }'
           [W]::SystemParametersInfo(20, 0, "$pwd\macOS\Look\light.jpg", 3); [W]::SetCursorPos(5, 700)
+          # A server starts with animations off, which the island respects: turn them on, to see it move.
+          [W]::Turn(0x1043, 0, [IntPtr]1, 3)
           (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 2
           Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
           $env:ISOLA_DEMO = "C:\pics"; $env:ISOLA_ASSETS = "$pwd\macOS\Look"
