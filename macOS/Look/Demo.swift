@@ -138,8 +138,7 @@ enum Demo {
         step("20-privacy", 2.4) { state.setPrivacy(.microphone, true) }
         step("21-timer-gone", 1.8) { state.setPrivacy(.microphone, false); Countdown.timer.cancel() }
         step("22-paused", 1.2) { song(false) }
-        step("23-gone", 3) { state.nowPlaying.setLinked(nil, id: "link:demo") }
-        step("24-calendar", 10) { open(.calendar) }
+        step("23-gone", 8) { state.nowPlaying.setLinked(nil, id: "link:demo") }
         DispatchQueue.main.asyncAfter(deadline: .now() + at + 0.5) { log("done"); NSApp.terminate(nil) }
     }
 }

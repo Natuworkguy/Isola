@@ -14,7 +14,8 @@ for LOOK in ${LOOKS:-attached floating notch}; do
     REC=$!
     ISOLA_DEMO="$OUT" ISOLA_LOOK=$LOOK ISOLA_ASSETS="$HERE" "$APP" 2> "$OUT/$LOOK.log" &
     PID=$!
-    ( sleep 90; kill $PID 2>/dev/null ) & 
+    ( sleep 80; if kill -0 $PID 2>/dev/null; then sample $PID 2 -file "$OUT/$LOOK-sample.log" >/dev/null 2>&1; kill -9 $PID; fi; sleep 4; kill -INT $REC 2>/dev/null; sleep 4; kill -9 $REC 2>/dev/null ) >/dev/null 2>&1 &
+    top -l 3 -s 15 -n 8 -o cpu -stats pid,command,cpu,mem > "$OUT/$LOOK-top.log" 2>&1 &
     wait $PID; echo "$LOOK exit $?" | tee -a "$OUT/$LOOK.log"
     wait $REC
 done

@@ -39,6 +39,7 @@ jobs:
           codesign --force --sign - $APP
       - name: Pictures
         if: env.SKIP != '1'
+        timeout-minutes: 7
         run: LOOKS="$(cat macOS/Look/looks)" macOS/Look/shoot.sh /tmp/Isola.app/Contents/MacOS/Isola /tmp/out
       - name: Hand over
         if: always() && env.SKIP != '1'
