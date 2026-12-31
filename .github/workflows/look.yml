@@ -2,6 +2,8 @@ name: Island pictures
 on:
   push:
     branches: [island-look]
+permissions:
+  contents: write
 jobs:
   pictures:
     runs-on: macos-26
@@ -37,8 +39,6 @@ jobs:
       - name: Pictures
         if: env.SKIP != '1'
         run: LOOKS="$(cat macOS/Look/looks)" macOS/Look/shoot.sh /tmp/Isola.app/Contents/MacOS/Isola /tmp/out
-      - uses: actions/upload-artifact@v4
+      - name: Hand over
         if: always() && env.SKIP != '1'
-        with:
-          name: ${{ matrix.side }}
-          path: /tmp/out
+        run: macOS/Look/hand.sh /tmp/out look-${{ matrix.side }} "${{ github.run_number }}"
