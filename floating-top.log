@@ -1,0 +1,60 @@
+Processes: 466 total, 5 running, 12 stuck, 449 sleeping, 1607 threads 
+2026/12/31 02:00:14
+Load Avg: 12.06, 16.35, 8.07 
+CPU usage: 47.5% user, 52.94% sys, 0.0% idle 
+SharedLibs: 613M resident, 161M data, 107M linkedit.
+MemRegions: 39590 total, 1234M resident, 382M private, 524M shared.
+PhysMem: 7052M used (786M wired, 308M compressor), 100M unused.
+VM: 183T vsize, 5703M framework vsize, 0(0) swapins, 0(0) swapouts.
+Networks: packets: 25585/31M in, 4922/1238K out.
+Disks: 173172/3559M read, 52258/1966M written.
+
+PID   COMMAND         %CPU MEM  
+2945  sleep           0.0  929K 
+2944  top             0.0  3393K
+2943  bash            0.0  1201K
+2942  Isola           0.0  6033K
+2941  screencapture   0.0  5425K
+2917  mdworker_shared 0.0  3377K
+2914  mdworker_shared 0.0  3409K
+2912  mdworker_shared 0.0  3585K
+Processes: 463 total, 3 running, 7 stuck, 453 sleeping, 1563 threads 
+2026/12/31 02:00:29
+Load Avg: 11.59, 16.04, 8.10 
+CPU usage: 37.42% user, 15.7% sys, 47.50% idle 
+SharedLibs: 613M resident, 161M data, 107M linkedit.
+MemRegions: 662 total, 22M resident, 382M private, 531M shared.
+PhysMem: 6988M used (792M wired, 304M compressor), 164M unused.
+VM: 182T vsize, 5703M framework vsize, 0(0) swapins, 0(0) swapouts.
+Networks: packets: 25759/31M in, 5080/1267K out.
+Disks: 178704/3638M read, 53409/2028M written.
+
+PID   COMMAND          %CPU MEM  
+308   mds_stores       32.4 44M- 
+109   mds              8.2  30M- 
+2941  screencapture    6.8  28M+ 
+2942  Isola            3.8  29M+ 
+976   provjobd40128727 2.2  16M+ 
+0     kernel_task      2.1  192K-
+152   WindowServer     1.6  69M+ 
+151   contextstored    1.0  6081K
+Processes: 468 total, 2 running, 1 stuck, 465 sleeping, 1585 threads 
+2026/12/31 02:00:44
+Load Avg: 9.39, 15.33, 7.99 
+CPU usage: 18.31% user, 11.1% sys, 70.66% idle 
+SharedLibs: 613M resident, 161M data, 107M linkedit.
+MemRegions: 770 total, 25M resident, 382M private, 533M shared.
+PhysMem: 6991M used (791M wired, 325M compressor), 159M unused.
+VM: 184T vsize, 5703M framework vsize, 0(0) swapins, 0(0) swapouts.
+Networks: packets: 25857/31M in, 5173/1290K out.
+Disks: 188026/3883M read, 56426/2358M written.
+
+PID   COMMAND          %CPU MEM   
+308   mds_stores       19.3 18M-  
+2941  screencapture    7.5  32M+  
+2942  Isola            7.2  34M+  
+152   WindowServer     5.5  72M+  
+0     kernel_task      4.9  112K- 
+2947  VTEncoderXPCServ 3.7  4929K-
+109   mds              3.6  29M-  
+976   provjobd40128727 1.2  16M+  
