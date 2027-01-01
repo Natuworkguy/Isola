@@ -292,17 +292,8 @@ struct BannerView: View {
     let topInset: CGFloat
     var notchGap: CGFloat = 0
 
-    private static let statusMargin: CGFloat = 12
-    private static let statusIcon: CGFloat = 20
-    private static let statusGap: CGFloat = 7
-
-    /// The room either side of the notch for a banner of a few words. With only a title and a notch in the way, the
-    /// icon keeps the left and the words go right, so the two sides balance.
     static func statusSides(_ words: (left: CGFloat, right: CGFloat), notch: Bool) -> (left: CGFloat, right: CGFloat) {
-        let icon = statusMargin + statusIcon
-        if notch && words.right == 0 { return (icon + statusGap, words.left + statusGap + statusMargin) }
-        let right = words.right == 0 ? statusMargin : words.right + (notch ? statusGap : 24) + statusMargin
-        return (icon + statusGap + words.left + (notch ? statusGap : 0), right)
+        BannerLayout.statusSides(words, notch: notch)
     }
 
     var body: some View {
@@ -313,28 +304,63 @@ struct BannerView: View {
         .accessibilityElement(children: .contain)
     }
 
-    private var status: some View {
-        let split = notchGap > 0 && banner.subtitle.isEmpty
-        return HStack(spacing: Self.statusGap) {
-            Image(systemName: banner.symbol)
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(banner.tint)
-                .frame(width: Self.statusIcon)
-                .modifier(Arriving())
-            if split { Spacer(minLength: 0) }
-            Text(banner.title)
-                .font(.system(size: 13, weight: .semibold))
-            if !split { Spacer(minLength: 0) }
-            if !banner.subtitle.isEmpty {
-                // A figure is the news, so it gets the colour; words only add to it.
-                Text(banner.subtitle)
-                    .font(.system(size: 13, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(banner.subtitle.first?.isNumber == true ? banner.tint : Color.islandSecondary)
+    @ViewBuilder private var status: some View {
+        if notchGap > 0 {
+            // Equal ears with a real empty camera gap. Center within each ear
+            // rather than letting a flexible spacer move text across the notch.
+            GeometryReader { geometry in
+                let ear = BannerLayout.earWidth(total: geometry.size.width, notchGap: notchGap)
+                HStack(spacing: 0) {
+                    HStack(spacing: BannerLayout.statusGap) {
+                        statusGlyph
+                        if !banner.subtitle.isEmpty { statusTitle }
+                    }
+                    .padding(.horizontal, BannerLayout.statusMargin)
+                    .frame(width: ear, height: geometry.size.height)
+                    Color.clear.frame(width: notchGap)
+                        .accessibilityHidden(true)
+                    Group {
+                        if banner.subtitle.isEmpty { statusTitle } else { statusDetail }
+                    }
+                    .padding(.horizontal, BannerLayout.statusMargin)
+                    .frame(width: ear, height: geometry.size.height)
+                }
             }
+        } else {
+            // Natural-width row, centered even when idleWidth or the minimum
+            // banner width is larger than the text (e.g. Caps Lock on).
+            HStack(spacing: BannerLayout.statusGap) {
+                statusGlyph
+                statusTitle
+                if !banner.subtitle.isEmpty {
+                    statusDetail.padding(.leading, BannerLayout.detailGap - BannerLayout.statusGap)
+                }
+            }
+            .padding(.horizontal, BannerLayout.statusMargin)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
         }
-        .lineLimit(1)
-        .padding(.horizontal, Self.statusMargin)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var statusGlyph: some View {
+        Image(systemName: banner.symbol)
+            .font(.system(size: 13, weight: .semibold))
+            .foregroundStyle(banner.tint)
+            .frame(width: BannerLayout.statusIcon)
+            .modifier(Arriving())
+    }
+
+    private var statusTitle: some View {
+        Text(banner.title)
+            .font(.system(size: 13, weight: .semibold))
+            .lineLimit(1)
+    }
+
+    private var statusDetail: some View {
+        // A figure is the news, so it gets the colour; words only add to it.
+        Text(banner.subtitle)
+            .font(.system(size: 13, weight: .semibold).monospacedDigit())
+            .foregroundStyle(banner.subtitle.first?.isNumber == true ? banner.tint : Color.islandSecondary)
+            .lineLimit(1)
     }
 
     private var card: some View {
@@ -350,14 +376,16 @@ struct BannerView: View {
                 }
             }
             .lineLimit(1)
-            Spacer(minLength: 0)
-            HStack(spacing: 8) {
-                if let second = banner.secondAction { button(second, primary: false) }
-                if let action = banner.action { button(action, primary: true) }
+            if banner.action != nil || banner.secondAction != nil {
+                HStack(spacing: 8) {
+                    if let second = banner.secondAction { button(second, primary: false) }
+                    if let action = banner.action { button(action, primary: true) }
+                }
+                .fixedSize(horizontal: true, vertical: false)
             }
         }
         .padding(.horizontal, AppState.cardMargin)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
         .padding(.top, topInset)
     }
 

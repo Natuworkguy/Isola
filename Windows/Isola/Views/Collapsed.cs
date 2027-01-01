@@ -158,7 +158,7 @@ sealed class HudView : Grid
 /// </summary>
 sealed class BannerView : Grid
 {
-    const double StatusMargin = 12, StatusIcon = 20, StatusGap = 7;
+    const double StatusMargin = 12, StatusIcon = 20, StatusGap = 7, DetailGap = 12;
     public const double CardMargin = 14, CardIcon = 36, CardHeight = 64;
 
     static bool Plain(Banner b) => b.Action is null && b.SecondAction is null && !b.Ringing && !b.Controller;
@@ -169,7 +169,7 @@ sealed class BannerView : Grid
         if (!Plain(b)) return null;
         double left = Ui.Measure(b.Title, 13, FontWeights.SemiBold), right = Ui.Measure(b.Subtitle, 13, FontWeights.SemiBold);
         if (left > 170 || right > 130) return null;
-        return Math.Max(StatusMargin + StatusIcon + StatusGap + left + (right > 0 ? 24 + right : 0) + StatusMargin, 200);
+        return Math.Max(StatusMargin + StatusIcon + StatusGap + left + (right > 0 ? DetailGap + right : 0) + StatusMargin, 200);
     }
 
     /// <summary>How wide a card is: as wide as its words and buttons, within reason.</summary>
@@ -185,41 +185,45 @@ sealed class BannerView : Grid
     public void Show(Banner banner, Action dismiss)
     {
         Children.Clear();
-        ColumnDefinitions.Clear();
-        ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        // Laid out at the size it ends up, and the island's shape uncovers it.
+        // Keep the outer island-sized view centered. Its inner row uses
+        // natural widths, so minimum banner widths do not create an empty
+        // star column and push short messages toward the left edge.
         HorizontalAlignment = HorizontalAlignment.Center;
-        if (StatusWidth(banner) is { } width) Status(banner, width);
-        else Card(banner, dismiss);
+        var row = new Grid { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        for (var i = 0; i < 3; i++)
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        Children.Add(row);
+        if (StatusWidth(banner) is { } width) Status(row, banner, width);
+        else Card(row, banner, dismiss);
     }
 
-    void Status(Banner banner, double width)
+    void Status(Grid row, Banner banner, double width)
     {
         Width = width;
+        row.Margin = new Thickness(StatusMargin, 0, StatusMargin, 0);
         var icon = Ui.Glyph(banner.Glyph, 14, Ui.Brush(banner.Tint));
         icon.Width = StatusIcon;
-        icon.Margin = new Thickness(StatusMargin, 0, StatusGap, 0);
-        Children.Add(icon);
+        icon.Margin = new Thickness(0, 0, StatusGap, 0);
+        row.Children.Add(icon);
         var title = Ui.Label(banner.Title, 13, FontWeights.SemiBold);
         title.VerticalAlignment = VerticalAlignment.Center;
         SetColumn(title, 1);
-        Children.Add(title);
+        row.Children.Add(title);
         if (banner.Subtitle.Length == 0) return;
         // A figure is the news, so it gets the colour; words only add to it.
         var figure = Ui.Label(banner.Subtitle, 13, FontWeights.SemiBold, Ui.Second);
         if (char.IsDigit(banner.Subtitle[0])) figure.Foreground = Ui.Brush(banner.Tint);
         figure.VerticalAlignment = VerticalAlignment.Center;
-        figure.Margin = new Thickness(0, 0, StatusMargin, 0);
+        figure.Margin = new Thickness(DetailGap, 0, 0, 0);
         figure.Typography.NumeralAlignment = FontNumeralAlignment.Tabular;
         SetColumn(figure, 2);
-        Children.Add(figure);
+        row.Children.Add(figure);
     }
 
-    void Card(Banner banner, Action dismiss)
+    void Card(Grid row, Banner banner, Action dismiss)
     {
         Width = CardWidth(banner);
+        row.Margin = new Thickness(CardMargin, 0, CardMargin, 0);
         var face = new Grid();
         face.Children.Add(Ui.Glyph(banner.Glyph, banner.SteamController ? 22 : 16, Ui.Brush(banner.Tint)));
         if (banner.SteamController)
@@ -228,22 +232,31 @@ sealed class BannerView : Grid
                     StrokeThickness = 1, HorizontalAlignment = left ? HorizontalAlignment.Left : HorizontalAlignment.Right,
                     VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 6, 0) });
         var disc = Ui.Disc(face, banner.Tint, CardIcon);
-        disc.Margin = new Thickness(CardMargin, 0, 12, 0);
+        disc.Margin = new Thickness(0, 0, 12, 0);
         if (banner.Controller && !Ui.Still) FloatController(disc);
         else if (banner.Ringing && !Ui.Still) Shake(disc);
-        Children.Add(disc);
+        row.Children.Add(disc);
 
-        var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        if (banner.SecondAction is { } second) buttons.Children.Add(Button(banner, second, false, dismiss));
+        if (banner.Action is { } action) buttons.Children.Add(Button(banner, action, true, dismiss));
+        buttons.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+
+        // Bound the text, not the controls. Long labels still truncate before
+        // the fixed buttons on the widest possible card.
+        var text = new StackPanel {
+            VerticalAlignment = VerticalAlignment.Center,
+            MaxWidth = Math.Max(0, Width - CardMargin * 2 - CardIcon - 12 - buttons.DesiredSize.Width)
+        };
         text.Children.Add(Ui.Label(banner.Title, 14, FontWeights.SemiBold));
         if (banner.Subtitle.Length > 0) text.Children.Add(Ui.Label(banner.Subtitle, 12, FontWeights.Normal, Ui.Second));
         SetColumn(text, 1);
-        Children.Add(text);
-
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, CardMargin, 0), VerticalAlignment = VerticalAlignment.Center };
-        if (banner.SecondAction is { } second) buttons.Children.Add(Button(banner, second, false, dismiss));
-        if (banner.Action is { } action) buttons.Children.Add(Button(banner, action, true, dismiss));
-        SetColumn(buttons, 2);
-        Children.Add(buttons);
+        row.Children.Add(text);
+        if (buttons.Children.Count > 0)
+        {
+            SetColumn(buttons, 2);
+            row.Children.Add(buttons);
+        }
     }
 
     /// <summary>
