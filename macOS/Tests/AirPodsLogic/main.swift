@@ -22,6 +22,14 @@ check(AirPodsReading.address(addr) == "aabbccddee01", "Normalize official addres
 check(AirPodsReading.address("not-a-mac") == nil, "Reject invalid address")
 check(AirPodsReading.address("00:00:00:00:00:00") == nil, "Anonymous address is unknown")
 
+check(AirPodsReading.preferredName("AirPods 5 (wireless charging)", "Nathan's AirPods") == "Nathan's AirPods", "Actual observed name wins over model")
+check(AirPodsReading.preferredName("Studio buds", "AirPods 5 (wireless charging)") == "Studio buds", "Nickname need not contain product name")
+check(AirPodsReading.preferredName("AirPods 5 (wireless charging)") == "AirPods", "Generic fallback omits model suffix")
+check(AirPodsReading.preferredName(nil, " ", "AA-BB-CC-DD-EE-01") == "AirPods", "Never display address as name")
+check(AirPodsReading.preferredName("Name\nHere") == "NameHere", "Strip control characters")
+check(AirPodsReading.fromProfile(name: "AirPods 5 (wireless charging)", info: ["device_address": addr], bluetoothName: "Nathan's AirPods")?.name == "Nathan's AirPods", "Same-address Bluetooth alias wins")
+check(AirPodsReading.fromProfile(name: "Nathan's AirPods", info: ["device_address": addr], bluetoothName: "AirPods 5 (wireless charging)")?.name == "Nathan's AirPods", "System profile alias wins over hardware label")
+
 let partial = AirPodsReading.fromProfile(name: name, info: [
     "device_address": addr, "device_batteryLevelLeft": "93%", "device_batteryLevelMain": "100%",
     "device_batteryLevelRight": "Unknown", "device_batteryLevelCase": "7%"
@@ -83,3 +91,5 @@ check(routes.observe(pods) == nil, "Rejoin")
 check(routes.observe(duo)?.to == duo.name, "Known changed local route to another AirPods")
 check(!AirPodsAudioRoute(name: "AirPods", isBluetooth: false).isAirPods, "Name alone is not Bluetooth route proof")
 print("AirPods parsing, charge hysteresis, readiness, identity and local-route tests passed")
+
+check(AirPodsAudioRoute(name: "Studio buds", isBluetooth: true, identifiedAirPods: true).isAirPods, "An observed AirPods alias is recognized as such")

@@ -13,7 +13,7 @@ struct IslandBanner: Identifiable, Equatable {
     let id = UUID()
     let symbol: String
     let tint: Color
-    let title: String
+    var title: String
     var subtitle: String
     var action: BannerAction? = nil
     /// A second, quieter button, such as Snooze beside Stop.
@@ -297,6 +297,7 @@ final class AppState: ObservableObject {
     func updateAirPodsArrival(_ reading: AirPodsReading, id: UUID) {
         guard var current = banner, current.id == id, current.airPodsConnection != nil,
               !reading.levels.isEmpty else { return }
+        current.title = AirPodsReading.preferredName(reading.name, current.title)
         current.airPodsConnection = AirPodsConnectionPresentation(reading: reading)
         current.subtitle = "Connected · \(reading.summary)"
         banner = current

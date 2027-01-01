@@ -301,7 +301,8 @@ final class LiveActivities: NSObject {
         guard !title.isEmpty else { return nil }
         return AirPodsAudioRoute(name: title,
                                  isBluetooth: transport == kAudioDeviceTransportTypeBluetooth ||
-                                     transport == kAudioDeviceTransportTypeBluetoothLE)
+                                     transport == kAudioDeviceTransportTypeBluetoothLE,
+                                 identifiedAirPods: BluetoothBatteries.shared.device(named: title)?.airPods != nil)
     }
 
     private func scheduleAirPodsRouteObservation() {
@@ -313,7 +314,7 @@ final class LiveActivities: NSObject {
             guard let self, self.routeTracking,
                   let change = self.airPodsRouteLogic.observe(Self.readAudioRoute()),
                   AppState.shared.banner?.ringing != true else { return }
-            self.banner("airpods", .white, "AirPods output changed", "Now: \(change.to)", seconds: 4)
+            self.banner("airpods", .white, AirPodsReading.preferredName(change.from), "Output: \(change.to)", seconds: 4)
         }
         routePending = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.9, execute: work)
@@ -338,7 +339,7 @@ final class LiveActivities: NSObject {
             banner("airpods", .orange, "\(reading.name) battery low", detail, seconds: 6)
         } else if notices.contains(.ready), let left = reading.levels[.left], let right = reading.levels[.right] {
             // This is readiness, not a claim that macOS reported charging.
-            banner("airpods", .green, "AirPods ready", "L \(left)% · R \(right)%", seconds: 4)
+            banner("airpods", .green, reading.name, "Ready · L \(left)% · R \(right)%", seconds: 4)
         }
     }
 
@@ -375,7 +376,8 @@ final class LiveActivities: NSObject {
         let major = device.deviceClassMajor
         let lowered = name.lowercased()
         if major == 0x07 || major == 0x02 || lowered.contains("watch") || lowered.contains("iphone") || lowered.contains("ipad") { return }
-        let airPods = AirPodsReading.isAirPods(name)
+        let previouslyKnown = BluetoothBatteries.shared.device(named: name, address: device.addressString)?.airPods
+        let airPods = AirPodsReading.isAirPods(name) || previouslyKnown != nil
         // A real new AirPods arrival after a short disconnect is useful.
         // Brief Bluetooth churn isn't, and other devices keep the old cadence.
         let key = device.addressString ?? name
@@ -386,7 +388,9 @@ final class LiveActivities: NSObject {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
                 guard let self, self.enabled(Prefs.liveHeadphones), device.isConnected(),
                       AppState.shared.banner?.ringing != true else { return }
-                let arrival = IslandBanner(symbol: Self.headphoneSymbol(name), tint: .white, title: name,
+                let cachedName = BluetoothBatteries.shared.device(named: name, address: device.addressString)?.airPods?.name
+                let title = AirPodsReading.preferredName(device.name, cachedName, name)
+                let arrival = IslandBanner(symbol: AirPodsReading.isAirPods(name) ? Self.headphoneSymbol(name) : "airpods", tint: .white, title: title,
                                            subtitle: "Connected",
                                            airPodsConnection: AirPodsConnectionPresentation(reading: nil))
                 AppState.shared.showBanner(arrival, for: 6)
@@ -413,7 +417,7 @@ final class LiveActivities: NSObject {
 
     /// A device running low, once each time it does.
     private func lowBattery(_ device: BluetoothDevice) {
-        guard enabled(Prefs.liveHeadphones), !AirPodsReading.isAirPods(device.name) else { return }
+        guard enabled(Prefs.liveHeadphones), device.airPods == nil, !AirPodsReading.isAirPods(device.name) else { return }
         banner(device.symbol, .red, device.name, "Battery low · \(device.summary)", seconds: 6)
     }
 

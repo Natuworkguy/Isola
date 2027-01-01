@@ -1,5 +1,6 @@
 import Foundation
 import IOKit
+import IOBluetooth
 import SwiftUI
 
 /// One Bluetooth device and how charged it is: a keyboard, mouse or trackpad, headphones, a game controller, a pen.
@@ -100,9 +101,12 @@ final class BluetoothBatteries: ObservableObject {
     }
 
     func device(named name: String, address: String? = nil) -> BluetoothDevice? {
+        if let address = AirPodsReading.address(address) {
+            let matches = devices.filter { $0.airPods?.address == address }
+            if matches.count == 1 { return matches[0] }
+            if !matches.isEmpty { return nil }
+        }
         let candidates = devices.filter { $0.name == name }
-        if let address = AirPodsReading.address(address),
-           let exact = candidates.first(where: { $0.airPods?.address == address }) { return exact }
         // If two headphones have the same name, never borrow one's battery
         // for the other, nor use a known different Bluetooth address.
         guard candidates.count == 1, let only = candidates.first else { return nil }
@@ -151,14 +155,21 @@ final class BluetoothBatteries: ObservableObject {
             for entry in section["device_connected"] as? [[String: Any]] ?? [] {
                 for (name, info) in entry {
                     guard let info = info as? [String: Any] else { continue }
-                    if let reading = AirPodsReading.fromProfile(name: name, info: info) {
+                    // Resolve the cached Bluetooth name only for this exact
+                    // connected profile address; no discovery or remote name request.
+                    let rawAddress = info["device_address"] as? String
+                    let connectedName: String?
+                    if let rawAddress, AirPodsReading.address(rawAddress) != nil {
+                        connectedName = IOBluetoothDevice(addressString: rawAddress)?.name
+                    } else { connectedName = nil }
+                    if let reading = AirPodsReading.fromProfile(name: name, info: info, bluetoothName: connectedName) {
                         // Include a case-only observation. Do not synthesize any number for an empty report.
                         guard let lowest = [reading.levels[.earbuds], reading.levels[.left], reading.levels[.right]]
                             .compactMap({ $0 }).min() ?? reading.levels[.chargingCase] else { continue }
                         let parts = AirPodsPart.allCases.compactMap { part in
                             reading.levels[part].map { "\(part.label) \($0)%" }
                         }
-                        found.append(BluetoothDevice(name: name, symbol: symbol(for: name, kind: ""),
+                        found.append(BluetoothDevice(name: reading.name, symbol: symbol(for: name, kind: ""),
                                                      level: lowest, parts: parts, airPods: reading))
                         continue
                     }

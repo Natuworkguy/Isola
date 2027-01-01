@@ -30,6 +30,26 @@ struct AirPodsReading: Equatable {
         name.localizedCaseInsensitiveContains("AirPods") && !name.localizedCaseInsensitiveContains("AirPods Max")
     }
 
+    /// Names are observed on the same Bluetooth device, never synthesized
+    /// from an account name or borrowed from another set of earbuds.
+    static func cleanName(_ value: String?) -> String? {
+        guard let value, address(value) == nil else { return nil }
+        let safe = value.unicodeScalars.filter {
+            !CharacterSet.controlCharacters.contains($0) &&
+            !(0x202A...0x202E).contains($0.value) && !(0x2066...0x2069).contains($0.value)
+        }
+        let title = String(String.UnicodeScalarView(safe)).trimmingCharacters(in: .whitespacesAndNewlines)
+        return title.isEmpty ? nil : String(title.prefix(80))
+    }
+
+    static func preferredName(_ observedNames: String?...) -> String {
+        let names = observedNames.compactMap(cleanName)
+        // Product model strings describe hardware, not the user's name.
+        // A custom device name may be completely unlike the model.
+        let product = #"(?i)^airpods(?:\s*(?:pro|max|\d+|\(.*\)|with .*|generation.*|gen.*))*$"#
+        return names.first { $0.range(of: product, options: .regularExpression) == nil } ?? "AirPods"
+    }
+
     static func address(_ value: String?) -> String? {
         guard let value else { return nil }
         let raw = value.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
@@ -51,8 +71,10 @@ struct AirPodsReading: Equatable {
         return number
     }
 
-    static func fromProfile(name: String, info: [String: Any]) -> AirPodsReading? {
-        guard isAirPods(name) else { return nil }
+    static func fromProfile(name: String, info: [String: Any], bluetoothName: String? = nil) -> AirPodsReading? {
+        guard !name.localizedCaseInsensitiveContains("AirPods Max"),
+              bluetoothName?.localizedCaseInsensitiveContains("AirPods Max") != true,
+              isAirPods(name) || bluetoothName.map(isAirPods) == true else { return nil }
         var levels: [AirPodsPart: Int] = [:]
         levels[.left] = percentage(info["device_batteryLevelLeft"])
         levels[.right] = percentage(info["device_batteryLevelRight"])
@@ -61,7 +83,7 @@ struct AirPodsReading: Equatable {
         if levels[.left] == nil && levels[.right] == nil {
             levels[.earbuds] = percentage(info["device_batteryLevelMain"]) ?? percentage(info["device_batteryLevel"])
         }
-        return AirPodsReading(name: name, address: address(info["device_address"] as? String), levels: levels)
+        return AirPodsReading(name: preferredName(bluetoothName, name), address: address(info["device_address"] as? String), levels: levels)
     }
 }
 
@@ -117,7 +139,8 @@ struct AirPodsChargeLogic {
 struct AirPodsAudioRoute: Equatable {
     let name: String
     let isBluetooth: Bool
-    var isAirPods: Bool { isBluetooth && AirPodsReading.isAirPods(name) }
+    var identifiedAirPods = false
+    var isAirPods: Bool { isBluetooth && (identifiedAirPods || AirPodsReading.isAirPods(name)) }
 }
 
 /// A route change is a local observation, not proof of a handoff to an
