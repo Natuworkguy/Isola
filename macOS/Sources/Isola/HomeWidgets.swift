@@ -424,7 +424,8 @@ struct MediaWidget: View {
                 Spacer(minLength: 0)
                 WidgetBar(value: monitor.duration > 0 ? monitor.position / monitor.duration : 0, height: 4)
                 TransportButtons(playing: monitor.isPlaying, canPrevious: monitor.canPrevious, canNext: monitor.canNext,
-                                 size: 20, previous: monitor.previous, toggle: monitor.togglePlayPause, next: monitor.next)
+                                 size: 20, previous: monitor.previous, toggle: monitor.togglePlayPause, next: monitor.next,
+                                 centered: true)
                     .disabled(monitor.isBackground)
                     .opacity(monitor.isBackground ? 0.35 : 1)
             } else {

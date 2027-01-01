@@ -1201,7 +1201,7 @@ sealed class HomeView : ITabView
             stack.Children.Add(times);
             progress.Visibility = times.Visibility = p.Duration > 0 ? Visibility.Visible : Visibility.Collapsed;
 
-            var controls = MediaView.Controls(p, 20);
+            var controls = MediaView.Controls(p, 20, centered: true);
             stack.Children.Add(controls);
             root.Children.Add(stack);
             Tick();

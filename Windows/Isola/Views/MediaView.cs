@@ -313,9 +313,13 @@ sealed class MediaView : ITabView
     /// Back, play or pause, and on. Each has a disc that shows under the pointer, and the first one's symbol, not its disc,
     /// lines up with what is above.
     /// </summary>
-    internal static StackPanel Controls(NowPlayer p, double size)
+    internal static StackPanel Controls(NowPlayer p, double size, bool centered = false)
     {
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(-size * 0.3, 4, 0, 0) };
+        var row = new StackPanel {
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = centered ? HorizontalAlignment.Center : HorizontalAlignment.Stretch,
+            Margin = new Thickness(centered ? 0 : -size * 0.3, 4, 0, 0),
+        };
         row.Children.Add(Available(Control(Ui.Previous, "Previous", size * 0.95, size * 1.4, p.Previous), p.CanPrevious));
         var play = Control(p.IsPlaying ? Ui.Pause : Ui.Play, p.IsPlaying ? "Pause" : "Play", size * 1.2, size * 1.4, p.TogglePlayPause);
         play.Margin = new Thickness(size * 0.3, 0, size * 0.3, 0);

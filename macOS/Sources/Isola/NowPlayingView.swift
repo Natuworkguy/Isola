@@ -302,6 +302,8 @@ struct TransportButtons: View {
     let previous: () -> Void
     let toggle: () -> Void
     let next: () -> Void
+    /// Wide Home widgets center the group; other player rows keep their leading alignment.
+    var centered = false
 
     var body: some View {
         HStack(spacing: size * 0.3) {
@@ -314,7 +316,8 @@ struct TransportButtons: View {
                 .disabled(!canNext)
                 .opacity(canNext ? 1 : 0.35)
         }
-        .padding(.leading, -size * 0.25)
+        .padding(.leading, centered ? 0 : -size * 0.25)
+        .frame(maxWidth: centered ? .infinity : nil, alignment: .center)
     }
 }
 
