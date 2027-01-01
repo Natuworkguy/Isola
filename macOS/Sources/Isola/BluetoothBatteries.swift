@@ -4,7 +4,7 @@ import SwiftUI
 
 /// One Bluetooth device and how charged it is: a keyboard, mouse or trackpad, headphones, a game controller, a pen.
 struct BluetoothDevice: Identifiable, Equatable {
-    var id: String { name }
+    var id: String { airPods?.id ?? name }
     let name: String
     /// What it is, as a symbol.
     let symbol: String
@@ -12,6 +12,7 @@ struct BluetoothDevice: Identifiable, Equatable {
     let level: Int
     /// Each part, for earbuds: "L 80%", "R 75%", "Case 40%".
     let parts: [String]
+    var airPods: AirPodsReading? = nil
 
     var summary: String { parts.isEmpty ? "\(level)%" : parts.joined(separator: " · ") }
     var low: Bool { level <= 15 }
@@ -27,11 +28,14 @@ final class BluetoothBatteries: ObservableObject {
     @Published private(set) var devices: [BluetoothDevice] = []
     /// Called on the main queue the first time a device drops to 15% or below (and again after it is charged).
     var onLow: ((BluetoothDevice) -> Void)?
+    /// A fresh System Information reading, including case-only data.
+    var onAirPods: ((AirPodsReading) -> Void)?
 
     private let queue = DispatchQueue(label: "isola.bluetooth-batteries", qos: .utility)
     private var timer: Timer?
     private var warned: Set<String> = []
     private var running = false
+    private var completions: [([BluetoothDevice]) -> Void] = []
 
     func start() {
         guard timer == nil else { return }
@@ -48,19 +52,41 @@ final class BluetoothBatteries: ObservableObject {
 
     /// Looks again now, and calls DONE on the main queue with the result.
     func refresh(_ done: (([BluetoothDevice]) -> Void)? = nil) {
+        if let done { completions.append(done) }
         guard !running else { return }
+        // A connection can arrive during an earlier poll. Its callback must
+        // see the next poll, never the sample from before it connected.
+        let completing = completions
+        completions = []
         running = true
         queue.async { [weak self] in
             var found: [String: BluetoothDevice] = [:]
-            for device in Self.profiled() { found[device.name] = device }
+            let profiled = Self.profiled()
+            let groups = Dictionary(grouping: profiled, by: \.id)
+            for device in profiled {
+                // If macOS omitted addresses for two identically named
+                // AirPods, there is no safe way to associate their levels.
+                if device.airPods != nil, groups[device.id]?.count != 1 { continue }
+                found[device.id] = device
+            }
             // The registry's reading is the fresher one for the devices it knows.
-            for device in Self.registry() { found[device.name] = device }
+            for device in Self.registry() {
+                // Do not replace fresh AirPods component readings with an aggregate HID value.
+                if !found.values.contains(where: { $0.airPods != nil && $0.name == device.name }) {
+                    found[device.name] = device
+                }
+            }
             let list = found.values.sorted { $0.level < $1.level }
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.running = false
                 if list != self.devices { withAnimation(.smooth(duration: 0.3)) { self.devices = list } }
+                for done in completing { done(list) }
                 for device in list {
+                    if let reading = device.airPods {
+                        self.onAirPods?(reading)
+                        continue
+                    }
                     if device.low, !self.warned.contains(device.name) {
                         self.warned.insert(device.name)
                         self.onLow?(device)
@@ -68,12 +94,22 @@ final class BluetoothBatteries: ObservableObject {
                         self.warned.remove(device.name)
                     }
                 }
-                done?(list)
+                if !self.completions.isEmpty { self.refresh() }
             }
         }
     }
 
-    func device(named name: String) -> BluetoothDevice? { devices.first { $0.name == name } }
+    func device(named name: String, address: String? = nil) -> BluetoothDevice? {
+        let candidates = devices.filter { $0.name == name }
+        if let address = AirPodsReading.address(address),
+           let exact = candidates.first(where: { $0.airPods?.address == address }) { return exact }
+        // If two headphones have the same name, never borrow one's battery
+        // for the other, nor use a known different Bluetooth address.
+        guard candidates.count == 1, let only = candidates.first else { return nil }
+        if let requested = AirPodsReading.address(address), let reported = only.airPods?.address,
+           requested != reported { return nil }
+        return only
+    }
 
     // MARK: Sources
 
@@ -115,6 +151,17 @@ final class BluetoothBatteries: ObservableObject {
             for entry in section["device_connected"] as? [[String: Any]] ?? [] {
                 for (name, info) in entry {
                     guard let info = info as? [String: Any] else { continue }
+                    if let reading = AirPodsReading.fromProfile(name: name, info: info) {
+                        // Include a case-only observation. Do not synthesize any number for an empty report.
+                        guard let lowest = [reading.levels[.earbuds], reading.levels[.left], reading.levels[.right]]
+                            .compactMap({ $0 }).min() ?? reading.levels[.chargingCase] else { continue }
+                        let parts = AirPodsPart.allCases.compactMap { part in
+                            reading.levels[part].map { "\(part.label) \($0)%" }
+                        }
+                        found.append(BluetoothDevice(name: name, symbol: symbol(for: name, kind: ""),
+                                                     level: lowest, parts: parts, airPods: reading))
+                        continue
+                    }
                     func level(_ key: String) -> Int? {
                         guard let text = info[key] as? String else { return nil }
                         return Int(text.filter(\.isNumber)).flatMap { $0 > 0 ? min($0, 100) : nil }

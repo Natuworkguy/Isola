@@ -298,7 +298,10 @@ struct BannerView: View {
 
     var body: some View {
         Group {
-            if banner.status != nil { status } else { card }
+            if let connection = banner.airPodsConnection {
+                AirPodsArrivalView(banner: banner, connection: connection)
+                    .padding(.top, topInset)
+            } else if banner.status != nil { status } else { card }
         }
         .foregroundStyle(.white)
         .accessibilityElement(children: .contain)

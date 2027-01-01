@@ -80,6 +80,8 @@ enum SettingsIndex {
             .init(title: "Charging and low battery", page: .activities, section: "Live Activities", keywords: "power battery plug"),
             .init(title: "Bluetooth devices connecting, with their battery, and running low", page: .activities,
                   section: "Live Activities", keywords: "headphones airpods mouse keyboard trackpad controller"),
+            .init(title: "AirPods charge reminders", page: .activities, section: "Live Activities", keywords: "buds battery charging case ready low"),
+            .init(title: "AirPods audio output changes", page: .activities, section: "Live Activities", keywords: "headphones switching handoff audio route"),
             .init(title: "Preview Steam Controller", page: .activities, section: "Live Activities", keywords: "gamepad"),
             .init(title: "Drives, with an Eject button", page: .activities, section: "Live Activities", keywords: "usb disk eject"),
             .init(title: "VPN connecting and disconnecting", page: .activities, section: "Live Activities", keywords: "network"),

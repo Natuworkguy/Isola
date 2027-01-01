@@ -14,7 +14,7 @@ struct IslandBanner: Identifiable, Equatable {
     let symbol: String
     let tint: Color
     let title: String
-    let subtitle: String
+    var subtitle: String
     var action: BannerAction? = nil
     /// A second, quieter button, such as Snooze beside Stop.
     var secondAction: BannerAction? = nil
@@ -23,6 +23,8 @@ struct IslandBanner: Identifiable, Equatable {
     /// A controller connection or battery event gets a floating, glowing gamepad.
     var controller = false
     var steamController = false
+    /// The dedicated AirPods arrival card, including a possibly unknown battery.
+    var airPodsConnection: AirPodsConnectionPresentation? = nil
     /// Runs however the banner goes: a button, a tap, its time running out or another banner taking its place.
     var onDismiss: (() -> Void)? = nil
     /// From one of Isola's tools (a capture, the mic, dictation): it shows even with the island turned off.
@@ -34,13 +36,18 @@ struct IslandBanner: Identifiable, Equatable {
     /// it: "Charging" on the left, "82%" on the right. This is the room each side's words take, or nil for a banner
     /// that needs the island to grow down.
     var status: (left: CGFloat, right: CGFloat)? {
-        guard action == nil, secondAction == nil, !ringing, !controller else { return nil }
+        guard action == nil, secondAction == nil, !ringing, !controller, airPodsConnection == nil else { return nil }
         let left = Self.width(title, 13, .semibold), right = Self.width(subtitle, 13, .semibold)
         return left <= 170 && right <= 130 ? (left, right) : nil
     }
 
     /// How wide the island grows for one that needs it: as wide as its words and buttons, within reason.
+    var contentHeight: CGFloat {
+        airPodsConnection?.reading?.levels.isEmpty == false ? 88 : AppState.bannerContentHeight
+    }
+
     var width: CGFloat {
+        if airPodsConnection != nil { return 324 }
         let words = max(Self.width(title, 14, .semibold), Self.width(subtitle, 12, .regular))
         let buttons: CGFloat = ringing ? [action, secondAction].compactMap { $0 }.reduce(0) { sum, _ in sum + 44 }
             : [action, secondAction].compactMap { $0 }.reduce(0) { $0 + Self.width($1.title, 12, .semibold) + 32 }
@@ -282,6 +289,19 @@ final class AppState: ObservableObject {
             guard self?.banner?.id == banner.id else { return }
             self?.dismissBanner()
         }
+    }
+
+    /// Add a freshly read battery to the current arrival in place. This
+    /// does not restart its timer, haptics or arrival animation; if it left
+    /// the island while System Information was reading, nothing reappears.
+    func updateAirPodsArrival(_ reading: AirPodsReading, id: UUID) {
+        guard var current = banner, current.id == id, current.airPodsConnection != nil,
+              !reading.levels.isEmpty else { return }
+        current.airPodsConnection = AirPodsConnectionPresentation(reading: reading)
+        current.subtitle = "Connected · \(reading.summary)"
+        banner = current
+        fit?()
+        AccessibilityNotification.Announcement(reading.summary).post()
     }
 
     /// Shows volume or brightness in the ears; each new change keeps it up a little longer.

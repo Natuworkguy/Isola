@@ -755,6 +755,8 @@ struct ActivitySettings: View {
     @ObservedObject private var mediaKeys = AppState.shared.mediaKeys
     @AppStorage(Prefs.liveCharging) private var liveCharging = true
     @AppStorage(Prefs.liveHeadphones) private var liveHeadphones = true
+    @AppStorage(Prefs.airPodsCharge) private var airPodsCharge = true
+    @AppStorage(Prefs.airPodsAudioRoute) private var airPodsAudioRoute = true
     @AppStorage(Prefs.liveDrives) private var liveDrives = true
     @AppStorage(Prefs.liveVPN) private var liveVPN = true
 
@@ -765,6 +767,12 @@ struct ActivitySettings: View {
                 Toggle("Brightness", isOn: $liveBrightness).setting("Brightness")
                 Toggle("Charging and low battery", isOn: $liveCharging).setting("Charging and low battery")
                 Toggle("Bluetooth devices connecting, with their battery, and running low", isOn: $liveHeadphones).setting("Bluetooth devices connecting, with their battery, and running low")
+                Toggle("AirPods charge reminders", isOn: $airPodsCharge).setting("AirPods charge reminders")
+                    .disabled(!liveHeadphones)
+                Toggle("AirPods audio output changes", isOn: $airPodsAudioRoute).setting("AirPods audio output changes")
+                    .disabled(!liveHeadphones)
+                Text("AirPods show the earbuds and case levels that macOS reports. Charge reminders tell you when a part is at 15% or less, or both earbuds return to at least 80% after a measured lower level. Audio output changes only describe this Mac.")
+                    .font(.caption).foregroundStyle(.secondary)
                 Button("Preview Steam Controller") { SteamDevices.preview() }.setting("Preview Steam Controller")
                 Text("Valve receivers get Steam styling. Test haptics appears only when the controller driver exposes a motor; receiver presence does not mean the controller is powered on.")
                     .font(.caption).foregroundStyle(.secondary)

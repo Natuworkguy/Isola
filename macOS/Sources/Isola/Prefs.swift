@@ -25,6 +25,8 @@ enum Prefs {
     static let hideSystemHUD = "live.hideSystemHUD"
     static let liveCharging = "live.charging"
     static let liveHeadphones = "live.headphones"
+    static let airPodsCharge = "live.airPodsCharge"
+    static let airPodsAudioRoute = "live.airPodsAudioRoute"
     static let hideInFullScreen = "island.hideInFullScreen"
     static let lyrics = "media.lyrics"
     static let rumbleMedia = "controller.mediaRumble"
@@ -117,6 +119,8 @@ enum Prefs {
             hideSystemHUD: true,
             liveCharging: true,
             liveHeadphones: true,
+            airPodsCharge: true,
+            airPodsAudioRoute: true,
             hideInFullScreen: true,
             lyrics: false,
             rumbleMedia: false,

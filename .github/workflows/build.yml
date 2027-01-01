@@ -31,6 +31,10 @@ jobs:
         run: |
           swiftc macOS/Sources/Isola/BannerLayout.swift macOS/Tests/BannerLayout/main.swift -o /tmp/isola-banner-tests
           /tmp/isola-banner-tests
+      - name: Check AirPods connection and charge logic
+        run: |
+          swiftc macOS/Sources/Isola/AirPodsLogic.swift macOS/Tests/AirPodsLogic/main.swift -o /tmp/isola-airpods-tests
+          /tmp/isola-airpods-tests
       - name: Build Isola.app
         env:
           UNIVERSAL: "1"

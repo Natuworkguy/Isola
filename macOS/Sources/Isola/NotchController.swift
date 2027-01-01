@@ -307,7 +307,7 @@ final class NotchController {
             let width = hardware ? notchWidth + max(sides.left, sides.right) * 2 : max(sides.left + sides.right, 200)
             shown = CGSize(width: max(collapsed.width, width), height: collapsed.height)
         } else if let banner = state.banner {
-            shown = CGSize(width: max(collapsed.width, banner.width), height: inset + AppState.bannerContentHeight)
+            shown = CGSize(width: max(collapsed.width, banner.width), height: inset + banner.contentHeight)
         } else if let peeked = state.peekedActivity {
             shown = CGSize(width: max(collapsed.width, ActivityCard.width), height: inset + ActivityCard.height(for: peeked))
         } else {

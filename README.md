@@ -157,6 +157,11 @@ Motion, Increase Contrast, Reduce Transparency and VoiceOver.
     controllers, with their battery) and running low, drives (with Eject), VPNs, downloads
     finishing, screenshots and screen recordings, going offline and coming back, displays, Caps Lock, the keyboard
     layout, meetings about to start, low storage and Focus.
+  - AirPods arrive in a small animated card, with the separate left/right/case levels macOS actually reports (missing
+    levels stay missing). Optional charge reminders use individual reported levels at 15% or less, rearm after 30%,
+    and announce readiness when both earbuds are reported at 80% or more after a lower reading. This is not a
+    charging-state or Find My integration. If this Mac changes audio output away from AirPods, an optional
+    local-route banner names the new output on this Mac, not an inferred remote device.
   - Each has its own switch. Optionally Isola takes over the volume, mute and brightness keys so the macOS overlay
     never appears.
 - **Live Activities from anything:** apps and scripts can start their own activity with a checklist that ticks off
