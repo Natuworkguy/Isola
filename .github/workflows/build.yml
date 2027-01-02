@@ -39,6 +39,19 @@ jobs:
         run: |
           swiftc macOS/Sources/Isola/BluetoothArrivalLogic.swift macOS/Tests/BluetoothArrivalLogic/main.swift -o /tmp/isola-bt-arrival-tests
           /tmp/isola-bt-arrival-tests
+      - name: Render native welcome tour snapshots
+        run: |
+          sources=()
+          for source in macOS/Sources/Isola/*.swift; do
+            [ "$(basename "$source")" = main.swift ] || sources+=("$source")
+          done
+          swiftc -target "$(uname -m)-apple-macosx14.0" "${sources[@]}" macOS/Tests/Onboarding/main.swift -o /tmp/isola-welcome-smoke
+          /tmp/isola-welcome-smoke /tmp/isola-onboarding
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Isola-welcome-tour
+          path: /tmp/isola-onboarding/*.png
+          if-no-files-found: error
       - name: Build Isola.app
         env:
           UNIVERSAL: "1"

@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
@@ -8,8 +7,9 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
-using System.Windows.Media.Effects;
 using System.Windows.Media.Imaging;
+using System.Windows.Data;
+using System.Windows.Automation;
 using System.Windows.Shapes;
 using System.Windows.Threading;
 using Microsoft.Win32;
@@ -19,7 +19,7 @@ namespace Isola;
 /// <summary>
 /// The welcome tour, as on the Mac, the first time Isola starts (and from Settings, General): what the island does,
 /// the shortcut worth knowing on big keys that go down as you press them, how the island opens, four things to try,
-/// the privacy switches dictation needs, and starting at login. Always dark: the film and the type are made for it.
+/// the privacy switches dictation needs, and starting at login. Uses the island’s native black cards and outline.
 /// </summary>
 sealed class WelcomeWindow : Window
 {
@@ -38,32 +38,16 @@ sealed class WelcomeWindow : Window
         shown.Activate();
     }
 
-    /// <summary>The picture behind each page after the first, the same as the Mac's.</summary>
-    static readonly Dictionary<int, string> pictures = new()
-    {
-        [1] = "Tour-Shortcut.jpg", [2] = "Tour-Opening.jpg", [3] = "Tour-Try.jpg", [4] = "Tour-Perms.jpg", [5] = "Tour-Finish.jpg",
-    };
-
-    static readonly IEasingFunction PageEase = new CubicBezier(0.32, 0.72, 0, 1);
-    static readonly IEasingFunction RevealEase = new CubicBezier(0.22, 1, 0.36, 1);
-    static readonly FontFamily Heavy = new("Segoe UI");
+    static readonly string[] PageTitles = { "Welcome", "Shortcut", "Opening", "Tools", "Privacy", "Finish" };
 
     int step = -1;
-    bool forward = true;
     bool triedShortcut;
-    readonly MediaElement film = new()
-    {
-        LoadedBehavior = MediaState.Manual, UnloadedBehavior = MediaState.Manual, IsMuted = true, Stretch = Stretch.UniformToFill,
-    };
-    readonly Grid pictureLayer = new() { ClipToBounds = true };
-    readonly Border leftShade = new() { IsHitTestVisible = false, Opacity = 0 };
-    readonly GradientStop bottomShade = new(Color.FromArgb(191, 0, 0, 0), 1);
-    readonly Grid pageHost = new() { Margin = new Thickness(56, 48, 56, 0) };
-    FrameworkElement? page;
+    readonly Grid pageHost = new() { Margin = new Thickness(48, 16, 48, 16) };
+    readonly TextBlock pageTitle = Ui.Label("Welcome", 12, FontWeights.Medium, Ui.Second);
     readonly StackPanel dots = new() { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-    readonly TextBlock counter = new() { FontFamily = Ui.Mono, FontSize = 11, FontWeight = FontWeights.Medium, Foreground = Ui.White(0.5), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(16, 0, 0, 0) };
-    readonly TextBlock back = new() { Text = "Back", FontSize = 13, FontWeight = FontWeights.SemiBold, Foreground = Ui.White(0.7), VerticalAlignment = VerticalAlignment.Center, Padding = new Thickness(10, 6, 10, 6), Cursor = Cursors.Hand, Background = Brushes.Transparent, Margin = new Thickness(0, 0, 16, 0) };
-    readonly TextBlock continueText = new() { FontSize = 14, FontWeight = FontWeights.Bold, Foreground = Brushes.Black, VerticalAlignment = VerticalAlignment.Center };
+    readonly TextBlock counter = new() { FontSize = 12, FontWeight = FontWeights.Medium, Foreground = Ui.White(Ui.Second), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(14, 0, 0, 0) };
+    readonly Button back = new();
+    readonly TextBlock continueText = new() { FontSize = 14, FontWeight = FontWeights.SemiBold, Foreground = Brushes.Black, VerticalAlignment = VerticalAlignment.Center };
 
     // The shortcut page's keys, following the real ones.
     readonly DispatcherTimer poll = new(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(1000.0 / 60) };
@@ -92,31 +76,10 @@ sealed class WelcomeWindow : Window
                 Icon = BitmapFrame.Create(stream, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
 
         var root = new Grid();
-        // The film, on the first page only, gone (not frozen) behind the others.
-        if (FilmPath() is { } path)
-        {
-            film.Source = new Uri(path);
-            film.MediaEnded += (_, _) =>
-            {
-                film.Position = TimeSpan.Zero;
-                film.Play();
-            };
-            film.MediaFailed += (_, _) => film.Visibility = Visibility.Collapsed;
-            root.Children.Add(film);
-        }
-        root.Children.Add(pictureLayer);
-        // Darker to the left and at the bottom, where the words are.
-        leftShade.Background = new LinearGradientBrush(
-            new GradientStopCollection { new(Color.FromArgb(140, 0, 0, 0), 0), new(Color.FromArgb(31, 0, 0, 0), 1) },
-            new Point(0, 0.5), new Point(0.7, 0.5));
-        root.Children.Add(leftShade);
-        root.Children.Add(new Border
-        {
-            IsHitTestVisible = false,
-            Background = new LinearGradientBrush(new GradientStopCollection { new(Colors.Transparent, 0.5), bottomShade }, 90),
-        });
-
         var column = new DockPanel();
+        var header = Header();
+        DockPanel.SetDock(header, Dock.Top);
+        column.Children.Add(header);
         var bar = Bar();
         DockPanel.SetDock(bar, Dock.Bottom);
         column.Children.Add(bar);
@@ -144,15 +107,12 @@ sealed class WelcomeWindow : Window
             var corner = 2;
             DwmSetWindowAttribute(new WindowInteropHelper(this).Handle, 33, ref corner, sizeof(int));
         };
-        KeyDown += (_, e) => { if (e.Key == Key.Enter) Advance(); };
-        Loaded += (_, _) => { if (step == 0) film.Play(); };
+        PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) { e.Handled = true; Close(); } };
         Closed += (_, _) =>
         {
             IslandWindow.HotKeyPressed -= ShortcutWorked;
             poll.Stop();
             privacyTimer.Stop();
-            film.Stop();
-            film.Close();
             Settings.Current.Onboarded = true;
             Settings.Save();
             shown = null;
@@ -160,11 +120,28 @@ sealed class WelcomeWindow : Window
         Go(0);
     }
 
-    // MARK: The bar
+    // MARK: The header and bar
+
+    FrameworkElement Header()
+    {
+        var row = new DockPanel { LastChildFill = true, Margin = new Thickness(0, 0, 0, 16) };
+        var logo = new StackPanel { Orientation = Orientation.Horizontal };
+        logo.Children.Add(new Image { Source = Icon, Width = 28, Height = 28, Margin = new Thickness(0, 0, 10, 0) });
+        var brand = Ui.Label("Isola", 15, FontWeights.SemiBold);
+        brand.VerticalAlignment = VerticalAlignment.Center;
+        logo.Children.Add(brand);
+        DockPanel.SetDock(logo, Dock.Left);
+        row.Children.Add(logo);
+        pageTitle.VerticalAlignment = VerticalAlignment.Center;
+        pageTitle.HorizontalAlignment = HorizontalAlignment.Right;
+        row.Children.Add(pageTitle);
+        return new Border { Child = row, BorderBrush = Ui.Fill, BorderThickness = new Thickness(0, 0, 0, 1),
+            Margin = new Thickness(48, 42, 48, 0) };
+    }
 
     FrameworkElement Bar()
     {
-        var bar = new DockPanel { Margin = new Thickness(56, 22, 56, 30), LastChildFill = false };
+        var bar = new DockPanel { Margin = new Thickness(0, 20, 0, 20), LastChildFill = false };
         var left = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         left.Children.Add(dots);
         left.Children.Add(counter);
@@ -172,12 +149,23 @@ sealed class WelcomeWindow : Window
         bar.Children.Add(left);
 
         var pill = Pill(continueText, Advance);
+        pill.IsDefault = true;
         DockPanel.SetDock(pill, Dock.Right);
         bar.Children.Add(pill);
-        back.MouseLeftButtonUp += (_, _) => { if (step > 0) Go(step - 1); };
+        back.Content = Ui.Label("Back", 13, FontWeights.SemiBold, Ui.Second);
+        back.Height = 38;
+        back.Padding = new Thickness(14, 0, 14, 0);
+        back.Background = Brushes.Transparent;
+        back.BorderBrush = Brushes.Transparent;
+        back.BorderThickness = new Thickness(1);
+        back.Template = ButtonTemplate(19);
+        back.Cursor = Cursors.Hand;
+        back.Margin = new Thickness(0, 0, 12, 0);
+        back.Click += (_, _) => { if (step > 0) Go(step - 1); };
         DockPanel.SetDock(back, Dock.Right);
         bar.Children.Add(back);
-        return bar;
+        return new Border { Child = bar, BorderBrush = Ui.Fill, BorderThickness = new Thickness(0, 1, 0, 0),
+            Margin = new Thickness(48, 0, 48, 0) };
     }
 
     void Advance()
@@ -192,10 +180,11 @@ sealed class WelcomeWindow : Window
         for (var i = 0; i < Steps; i++)
             dots.Children.Add(new Border
             {
-                Width = i == step ? 28 : 8, Height = 4, CornerRadius = new CornerRadius(2),
-                Background = Ui.White(i <= step ? 0.95 : 0.22), Margin = new Thickness(i == 0 ? 0 : 6, 0, 0, 0),
+                Width = i == step ? 24 : 7, Height = 4, CornerRadius = new CornerRadius(2),
+                Background = Ui.White(i == step ? 1 : 0.2), Margin = new Thickness(i == 0 ? 0 : 5, 0, 0, 0),
             });
-        counter.Text = $"{step + 1:00} / {Steps:00}";
+        counter.Text = $"{step + 1} of {Steps}";
+        pageTitle.Text = PageTitles[step];
         back.Visibility = step > 0 ? Visibility.Visible : Visibility.Collapsed;
         continueText.Text = step == Steps - 1 ? "Start using Isola" : "Continue";
     }
@@ -204,33 +193,15 @@ sealed class WelcomeWindow : Window
 
     void Go(int to)
     {
-        if (to == step) return;
-        forward = to > step;
-        var from = step;
+        if (to < 0 || to >= Steps || to == step) return;
         step = to;
         UpdateBar();
 
-        // The film plays on the first page only.
-        if (film.Source is not null)
-        {
-            if (step == 0) film.Play();
-            film.BeginAnimation(OpacityProperty, new DoubleAnimation(step == 0 ? 1 : 0, TimeSpan.FromSeconds(0.6)) { EasingFunction = new SineEase() });
-            if (step != 0) Tools.After(0.6, () => { if (step != 0) film.Pause(); });
-        }
-        ShowPicture(from);
-        leftShade.BeginAnimation(OpacityProperty, new DoubleAnimation(pictures.ContainsKey(step) ? 1 : 0, TimeSpan.FromSeconds(0.6)));
-        bottomShade.BeginAnimation(GradientStop.ColorProperty, new ColorAnimation(Color.FromArgb((byte)(step == 0 ? 191 : 140), 0, 0, 0), TimeSpan.FromSeconds(0.6)));
-
-        // The old page goes one way, out of focus; the new one comes in from the other.
-        if (page is { } old)
-        {
-            Slide(old, 0, forward ? -60 : 60, 1, 0, 0, 14);
-            Tools.After(0.7, () => pageHost.Children.Remove(old));
-        }
         poll.Stop();
         privacyTimer.Stop();
         privacyRefresh.Clear();
-        page = step switch
+        pageHost.Children.Clear(); // Previous pages cannot be clicked while the new one arrives.
+        FrameworkElement page = step switch
         {
             0 => Welcome(),
             1 => Shortcut(),
@@ -239,140 +210,72 @@ sealed class WelcomeWindow : Window
             4 => Privacy(),
             _ => Finish(),
         };
-        page.VerticalAlignment = VerticalAlignment.Bottom;
-        page.HorizontalAlignment = HorizontalAlignment.Left;
+        page.VerticalAlignment = VerticalAlignment.Center;
+        page.HorizontalAlignment = HorizontalAlignment.Stretch;
         pageHost.Children.Add(page);
-        Slide(page, forward ? 60 : -60, 0, 0, 1, 14, 0);
+        if (!Ui.Still)
+            page.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(220)));
         if (step == 1) poll.Start();
         if (step == 4) privacyTimer.Start();
-    }
-
-    static void Slide(FrameworkElement e, double fromX, double toX, double fromOpacity, double toOpacity, double fromBlur, double toBlur)
-    {
-        var move = new TranslateTransform(fromX, 0);
-        e.RenderTransform = move;
-        var blur = new BlurEffect { Radius = fromBlur };
-        e.Effect = blur;
-        var time = TimeSpan.FromSeconds(0.7);
-        move.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(fromX, toX, time) { EasingFunction = PageEase });
-        e.BeginAnimation(OpacityProperty, new DoubleAnimation(fromOpacity, toOpacity, time) { EasingFunction = PageEase });
-        var focus = new DoubleAnimation(fromBlur, toBlur, time) { EasingFunction = PageEase };
-        // Sharp again once it has arrived, so the text isn't drawn through a blur.
-        if (toBlur == 0) focus.Completed += (_, _) => { if (e.Effect == blur) e.Effect = null; };
-        blur.BeginAnimation(BlurEffect.RadiusProperty, focus);
-    }
-
-    /// <summary>
-    /// The new page's picture fades in on top of the old, which stays whole until it is nearly covered, so nothing
-    /// behind shows through, forward or back. Each drifts a little closer while it is shown.
-    /// </summary>
-    void ShowPicture(int from)
-    {
-        var old = new List<UIElement>();
-        foreach (UIElement child in pictureLayer.Children) old.Add(child);
-        if (pictures.TryGetValue(step, out var name) && LoadPicture(name) is { } source)
-        {
-            var scale = new ScaleTransform(1, 1);
-            var image = new Image { Source = source, Stretch = Stretch.UniformToFill, RenderTransform = scale, RenderTransformOrigin = new Point(0.5, 0.5), Opacity = 0 };
-            pictureLayer.Children.Add(image);
-            image.BeginAnimation(OpacityProperty, new DoubleAnimation(1, TimeSpan.FromSeconds(0.6)) { EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut } });
-            var drift = new DoubleAnimation(1.045, TimeSpan.FromSeconds(14)) { EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut } };
-            scale.BeginAnimation(ScaleTransform.ScaleXProperty, drift);
-            scale.BeginAnimation(ScaleTransform.ScaleYProperty, drift);
-        }
-        foreach (var child in old)
-        {
-            var fade = new DoubleAnimation(0, TimeSpan.FromSeconds(0.35)) { BeginTime = TimeSpan.FromSeconds(0.5) };
-            fade.Completed += (_, _) => pictureLayer.Children.Remove(child);
-            child.BeginAnimation(OpacityProperty, fade);
-        }
-    }
-
-    static BitmapSource? LoadPicture(string name)
-    {
-        using var stream = typeof(WelcomeWindow).Assembly.GetManifestResourceStream(name);
-        if (stream is null) return null;
-        var image = new BitmapImage();
-        image.BeginInit();
-        image.CacheOption = BitmapCacheOption.OnLoad;
-        image.StreamSource = stream;
-        image.EndInit();
-        image.Freeze();
-        return image;
-    }
-
-    /// <summary>The film, written out next to Isola's settings the first time, since a film plays from a file.</summary>
-    static string? FilmPath()
-    {
-        try
-        {
-            using var stream = typeof(WelcomeWindow).Assembly.GetManifestResourceStream("Welcome.mp4");
-            if (stream is null) return null;
-            var folder = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Isola");
-            Directory.CreateDirectory(folder);
-            var path = System.IO.Path.Combine(folder, "Welcome.mp4");
-            if (!File.Exists(path) || new FileInfo(path).Length != stream.Length)
-            {
-                using var file = File.Create(path);
-                stream.CopyTo(file);
-            }
-            return path;
-        }
-        catch { return null; }
     }
 
     // MARK: Pages
 
     FrameworkElement Welcome()
     {
-        var stack = new StackPanel();
-        stack.Children.Add(Eyebrow("Welcome to Isola", 0.05));
-        stack.Children.Add(Reveal(Headline("Your desktop,", 76), 0.12));
-        var alive = Headline("but alive.", 76);
-        ((TextBlock)((Viewbox)alive).Child).Foreground = new LinearGradientBrush(
-            new GradientStopCollection { new(Color.FromRgb(255, 158, 107), 0), new(Color.FromRgb(255, 97, 158), 0.5), new(Color.FromRgb(158, 128, 255), 1) },
-            new Point(0, 0.5), new Point(1, 0.5));
-        stack.Children.Add(Reveal(alive, 0.22));
-        var text = Body("Music, files, your clipboard and what your PC is doing, at the top of the screen, with a set of tools a few keys away. Point at the top of the screen to open it.", 15, 0.72, 440);
-        text.Margin = new Thickness(0, 18, 0, 0);
-        stack.Children.Add(Reveal(text, 0.34));
-        return stack;
+        var grid = new Grid();
+        grid.ColumnDefinitions.Add(new ColumnDefinition());
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(378) });
+        var left = new StackPanel { Margin = new Thickness(0, 0, 32, 0), VerticalAlignment = VerticalAlignment.Center };
+        left.Children.Add(Headline("Your PC,\nwithin reach.", 37));
+        var text = Body("Music, files, your clipboard and little things happening on your PC. A set of tools at the top of your screen.", 15, Ui.Second);
+        text.Margin = new Thickness(0, 16, 0, 0);
+        left.Children.Add(text);
+        var toolkit = Body("One island. A whole toolkit.", 13, Ui.Second);
+        toolkit.Margin = new Thickness(0, 22, 0, 0);
+        left.Children.Add(toolkit);
+        grid.Children.Add(left);
+        var preview = new IslandDemo();
+        Grid.SetColumn(preview, 1);
+        grid.Children.Add(preview);
+        return grid;
     }
 
-    /// <summary>The one shortcut worth learning, on big keys, and a moment to try it. The keys go down as you press them.</summary>
     FrameworkElement Shortcut()
     {
-        var stack = new StackPanel();
-        stack.Children.Add(Eyebrow("From anywhere", 0.05));
-        var headline = Headline(triedShortcut ? "That's it." : "Press it once.", 58);
-        shortcutTitle = (TextBlock)((Viewbox)headline).Child;
-        stack.Children.Add(Reveal(headline, 0.1));
-        shortcutText = Body(ShortcutText(), 14, 0.7, 480);
-        shortcutText.Margin = new Thickness(0, 8, 0, 0);
-        stack.Children.Add(Reveal(shortcutText, 0.16));
-
-        var keys = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 30, 0, 0) };
-        keyControl = new BigKey("", "Ctrl", 118);
-        keyAlt = new BigKey("", "Alt", 118) { Margin = new Thickness(14, 0, 0, 0) };
-        keyA = new BigKey("A", "", 92) { Margin = new Thickness(14, 0, 0, 0) };
+        var grid = new Grid();
+        grid.ColumnDefinitions.Add(new ColumnDefinition());
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(378) });
+        var words = new StackPanel { Margin = new Thickness(0, 0, 30, 0), VerticalAlignment = VerticalAlignment.Center };
+        shortcutTitle = new TextBlock { Text = triedShortcut ? "That's it." : "Open it from anywhere.", FontSize = 37,
+            FontWeight = FontWeights.SemiBold, FontFamily = Ui.Display, TextWrapping = TextWrapping.Wrap };
+        words.Children.Add(shortcutTitle);
+        shortcutText = Body(ShortcutText(), 15, Ui.Second);
+        shortcutText.Margin = new Thickness(0, 12, 0, 0);
+        words.Children.Add(shortcutText);
+        grid.Children.Add(words);
+        var tile = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        var keys = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
+        keyControl = new BigKey("", "Ctrl", 94);
+        keyAlt = new BigKey("", "Alt", 94) { Margin = new Thickness(10, 0, 0, 0) };
+        keyA = new BigKey("A", "", 76) { Margin = new Thickness(10, 0, 0, 0) };
         keys.Children.Add(keyControl);
         keys.Children.Add(keyAlt);
         keys.Children.Add(keyA);
-        var tick = new Border
-        {
-            Width = 34, Height = 34, CornerRadius = new CornerRadius(17), Background = Ui.Brush(Ui.Green),
-            Child = Ui.Glyph(Ui.Check, 16), Margin = new Thickness(22, 0, 0, 6), VerticalAlignment = VerticalAlignment.Center,
-            RenderTransform = new ScaleTransform(0.4, 0.4), RenderTransformOrigin = new Point(0.5, 0.5), Opacity = 0,
-        };
-        check = tick;
-        keys.Children.Add(tick);
-        if (triedShortcut) ShowDone(false);
-        stack.Children.Add(Reveal(keys, 0.24));
-        return stack;
+        tile.Children.Add(keys);
+        var status = new TextBlock { Text = "Waiting for the shortcut", FontSize = 13, Foreground = Ui.White(Ui.Second),
+            HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 22, 0, 0) };
+        check = status;
+        tile.Children.Add(status);
+        var surface = Surface(tile, 24, new Thickness(18), 284);
+        Grid.SetColumn(surface, 1);
+        grid.Children.Add(surface);
+        if (triedShortcut) ShowDone();
+        return grid;
     }
 
     string ShortcutText() => triedShortcut
-        ? "The island opened. Press the same keys to put it away, from any app."
+        ? "The island opened. Press the same keys to put it away."
         : "Ctrl, Alt and A open the island from any app, without reaching for the mouse. Try it now.";
 
     void ShortcutWorked()
@@ -381,19 +284,17 @@ sealed class WelcomeWindow : Window
         triedShortcut = true;
         if (shortcutTitle is not null) shortcutTitle.Text = "That's it.";
         if (shortcutText is not null) shortcutText.Text = ShortcutText();
-        ShowDone(true);
+        ShowDone();
     }
 
-    void ShowDone(bool animate)
+    void ShowDone()
     {
-        foreach (var key in new[] { keyControl, keyAlt, keyA }) key?.SetDone(true, animate);
-        if (check is null) return;
-        var ms = TimeSpan.FromMilliseconds(animate ? 450 : 0);
-        var spring = new BackEase { Amplitude = 0.5, EasingMode = EasingMode.EaseOut };
-        var scale = (ScaleTransform)check.RenderTransform;
-        scale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(1, ms) { EasingFunction = spring });
-        scale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(1, ms) { EasingFunction = spring });
-        check.BeginAnimation(OpacityProperty, new DoubleAnimation(1, ms));
+        foreach (var key in new[] { keyControl, keyAlt, keyA }) key?.SetDone(true);
+        if (check is TextBlock status)
+        {
+            status.Text = "Shortcut recognized";
+            status.Foreground = Ui.Brush(Ui.Green);
+        }
     }
 
     /// <summary>Which of Ctrl, Alt and A are down, about 60 times a second while the shortcut page shows.</summary>
@@ -412,9 +313,11 @@ sealed class WelcomeWindow : Window
     FrameworkElement Opening()
     {
         var stack = new StackPanel();
-        stack.Children.Add(Eyebrow("Your way", 0.05));
-        stack.Children.Add(Reveal(Headline("How should it open?", 52), 0.1));
-        var cards = new Grid { Margin = new Thickness(0, 22, 0, 0), Width = 748 };
+        stack.Children.Add(Headline("How should it open?", 37));
+        var lead = Body("Choose how the island opens when you reach the top of the screen.", 15, Ui.Second);
+        lead.Margin = new Thickness(0, 10, 0, 0);
+        stack.Children.Add(lead);
+        var cards = new Grid { Margin = new Thickness(0, 22, 0, 0), Width = 764 };
         var ways = new[] { OpenWith.Hover, OpenWith.Click, OpenWith.Scroll };
         var made = new List<WayCard>();
         for (var i = 0; i < ways.Length; i++)
@@ -433,21 +336,23 @@ sealed class WelcomeWindow : Window
             };
             made.Add(card);
             Grid.SetColumn(card, i);
-            cards.Children.Add(Reveal(card, 0.18 + i * 0.07));
+            cards.Children.Add(card);
         }
         stack.Children.Add(cards);
-        var note = Body("Change it whenever you like, in Settings, Island.", 11.5, 0.45);
+        var note = Body("You can change this any time in Settings → Island.", 12, Ui.Second);
         note.Margin = new Thickness(0, 22, 0, 0);
-        stack.Children.Add(Reveal(note, 0.4));
+        stack.Children.Add(note);
         return stack;
     }
 
     FrameworkElement TryThese()
     {
         var stack = new StackPanel();
-        stack.Children.Add(Eyebrow("Four things to try", 0.05));
-        stack.Children.Add(Reveal(Headline("Try these first.", 52), 0.1));
-        var grid = new Grid { Margin = new Thickness(0, 16, 0, 0), Width = 748 };
+        stack.Children.Add(Headline("A few things to try.", 37));
+        var lead = Body("The island is also a shortcut to Isola’s tools.", 15, Ui.Second);
+        lead.Margin = new Thickness(0, 8, 0, 0);
+        stack.Children.Add(lead);
+        var grid = new Grid { Margin = new Thickness(0, 16, 0, 0), Width = 764 };
         grid.ColumnDefinitions.Add(new ColumnDefinition());
         grid.ColumnDefinitions.Add(new ColumnDefinition());
         grid.RowDefinitions.Add(new RowDefinition());
@@ -461,71 +366,70 @@ sealed class WelcomeWindow : Window
         };
         for (var i = 0; i < tips.Length; i++)
         {
-            var tile = Tip(i + 1, tips[i].title, tips[i].text, tips[i].keys);
+            var tile = Tip(new[] { Ui.Folder, Ui.Tiles, Ui.Picture, Ui.Package }[i], tips[i].title, tips[i].text, tips[i].keys);
             var column = i % 2;
             tile.Margin = new Thickness(column == 0 ? 0 : 6, i < 2 ? 0 : 6, column == 0 ? 6 : 0, i < 2 ? 6 : 0);
             Grid.SetColumn(tile, column);
             Grid.SetRow(tile, i / 2);
-            grid.Children.Add(Reveal(tile, 0.16 + (i + 1) * 0.06));
+            grid.Children.Add(tile);
         }
         stack.Children.Add(grid);
         return stack;
     }
 
-    FrameworkElement Tip(int n, string title, string text, string? keys)
+    FrameworkElement Tip(string glyph, string title, string text, string? keys)
     {
         var stack = new StackPanel();
         var top = new DockPanel { LastChildFill = false, Margin = new Thickness(0, 0, 0, 8) };
-        var number = new TextBlock { Text = $"{n:00}", FontFamily = Heavy, FontSize = 30, FontWeight = FontWeights.Black, Foreground = Ui.White(0.9) };
-        DockPanel.SetDock(number, Dock.Left);
-        top.Children.Add(number);
+        var icon = Ui.Glyph(glyph, 17);
+        DockPanel.SetDock(icon, Dock.Left);
+        top.Children.Add(icon);
         if (keys is not null)
         {
             var caps = KeyCaps(keys);
             caps.VerticalAlignment = VerticalAlignment.Top;
-            caps.Margin = new Thickness(12, 6, 0, 0);
             DockPanel.SetDock(caps, Dock.Right);
             top.Children.Add(caps);
         }
         stack.Children.Add(top);
-        stack.Children.Add(new TextBlock { Text = title, FontSize = 14, FontWeight = FontWeights.Bold, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) });
-        stack.Children.Add(Body(text, 12, 0.62));
-        return Glass(stack, 18, new Thickness(16), minHeight: 128);
+        stack.Children.Add(new TextBlock { Text = title, FontSize = 14, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 6) });
+        stack.Children.Add(Body(text, 12, Ui.Second));
+        return Surface(stack, 18, new Thickness(14), minHeight: 118);
     }
 
     FrameworkElement Privacy()
     {
         var stack = new StackPanel();
-        stack.Children.Add(Eyebrow("Privacy", 0.05));
-        stack.Children.Add(Reveal(Headline("Two switches.", 52), 0.1));
-        var lead = Body("Only dictation needs them. Windows turns what you say into text with its online speech service.", 14, 0.65);
+        stack.Children.Add(Headline("Only what you need.", 37));
+        var lead = Body("These permissions are optional. Dictation uses Windows’ online speech service; other tools do not need them.", 14, 0.65);
         lead.Margin = new Thickness(0, 6, 0, 0);
-        stack.Children.Add(Reveal(lead, 0.16));
-        var rows = new StackPanel { Margin = new Thickness(0, 22, 0, 0), Width = 748 };
+        stack.Children.Add(lead);
+        var rows = new StackPanel { Margin = new Thickness(0, 22, 0, 0), Width = 764 };
         var mic = Permission("", "Microphone", "Lets Isola hear you while you dictate, and nothing else.", MicrophoneAllowed, "ms-settings:privacy-microphone");
         var speech = Permission("", "Online speech recognition", "Windows' own switch for dictation in apps, in Privacy and security, Speech.", SpeechAllowed, "ms-settings:privacy-speech");
         speech.Margin = new Thickness(0, 10, 0, 0);
-        rows.Children.Add(Reveal(mic, 0.24));
-        rows.Children.Add(Reveal(speech, 0.32));
+        rows.Children.Add(mic);
+        rows.Children.Add(speech);
         stack.Children.Add(rows);
-        var note = Body("Allow opens Windows Settings at the right switch. Capturing the screen and reading its text need no permission, and the text is read on this PC.", 11.5, 0.45, 748);
+        var note = Body("Allow opens Windows Settings at the right switch. Capturing the screen and reading its text need no permission, and the text is read on this PC.", 12, Ui.Second, 764);
         note.Margin = new Thickness(0, 22, 0, 0);
-        stack.Children.Add(Reveal(note, 0.4));
+        stack.Children.Add(note);
         return stack;
     }
 
     FrameworkElement Permission(string glyph, string title, string text, Func<bool> granted, string settings)
     {
         var row = new DockPanel { LastChildFill = true };
-        var icon = new Border { Width = 42, Height = 42, CornerRadius = new CornerRadius(21), Background = Ui.White(0.12), Child = Ui.Glyph(glyph, 18), Margin = new Thickness(0, 0, 14, 0) };
+        var icon = new Border { Width = 36, Height = 36, CornerRadius = new CornerRadius(18), Background = Ui.Fill, Child = Ui.Glyph(glyph, 18), Margin = new Thickness(0, 0, 14, 0) };
         DockPanel.SetDock(icon, Dock.Left);
         row.Children.Add(icon);
 
         var allowed = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         allowed.Children.Add(Ui.Glyph(Ui.Check, 12, Ui.Brush(Ui.Green)));
         allowed.Children.Add(new TextBlock { Text = "Allowed", FontSize = 12, FontWeight = FontWeights.SemiBold, Foreground = Ui.Brush(Ui.Green), Margin = new Thickness(6, 0, 0, 0) });
-        var allow = Pill(new TextBlock { Text = "Allow", FontSize = 12, FontWeight = FontWeights.Bold, Foreground = Brushes.Black, VerticalAlignment = VerticalAlignment.Center },
+        var allow = Pill(new TextBlock { Text = "Allow", FontSize = 12, FontWeight = FontWeights.SemiBold, Foreground = Brushes.Black, VerticalAlignment = VerticalAlignment.Center },
             () => Launch(settings), small: true);
+        AutomationProperties.SetName(allow, "Allow " + title);
         var right = new Grid { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(14, 0, 0, 0) };
         right.Children.Add(allowed);
         right.Children.Add(allow);
@@ -533,8 +437,8 @@ sealed class WelcomeWindow : Window
         row.Children.Add(right);
 
         var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        words.Children.Add(new TextBlock { Text = title, FontSize = 15, FontWeight = FontWeights.Bold });
-        var detail = Body(text, 12, 0.62);
+        words.Children.Add(new TextBlock { Text = title, FontSize = 15, FontWeight = FontWeights.SemiBold });
+        var detail = Body(text, 12, Ui.Second);
         detail.Margin = new Thickness(0, 2, 0, 0);
         words.Children.Add(detail);
         row.Children.Add(words);
@@ -547,22 +451,10 @@ sealed class WelcomeWindow : Window
             was = on;
             allowed.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
             allow.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
-            if (on) Pop(allowed);
         }
         Refresh();
         privacyRefresh.Add(Refresh);
-        return Glass(row, 16, new Thickness(14));
-    }
-
-    static void Pop(FrameworkElement e)
-    {
-        var scale = new ScaleTransform(0.6, 0.6);
-        e.RenderTransform = scale;
-        e.RenderTransformOrigin = new Point(0.5, 0.5);
-        var spring = new BackEase { Amplitude = 0.4, EasingMode = EasingMode.EaseOut };
-        scale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(400)) { EasingFunction = spring });
-        scale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(400)) { EasingFunction = spring });
-        e.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(250)));
+        return Surface(row, 16, new Thickness(14));
     }
 
     /// <summary>Microphone access for desktop apps, in Windows' privacy settings: on unless turned off.</summary>
@@ -592,41 +484,45 @@ sealed class WelcomeWindow : Window
 
     FrameworkElement Finish()
     {
-        var stack = new StackPanel();
-        stack.Children.Add(Eyebrow("All done", 0.05));
-        var set = Headline("You're set.", 92);
-        ((TextBlock)((Viewbox)set).Child).Foreground = new LinearGradientBrush(Colors.White, Color.FromRgb(255, 191, 158), 90);
-        stack.Children.Add(Reveal(set, 0.12));
-        var text = Body("Change anything in Settings: the gear in the island, or Isola's icon by the clock.", 15, 0.7, 460);
-        text.Margin = new Thickness(0, 14, 0, 0);
-        stack.Children.Add(Reveal(text, 0.24));
+        var grid = new Grid();
+        grid.ColumnDefinitions.Add(new ColumnDefinition());
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(378) });
+        var stack = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 30, 0) };
+        var check = Ui.Glyph(Ui.Check, 32, Ui.Brush(Ui.Green));
+        check.HorizontalAlignment = HorizontalAlignment.Left;
+        check.Margin = new Thickness(0, 0, 0, 18);
+        stack.Children.Add(check);
+        stack.Children.Add(Headline("You're set.", 37));
+        var text = Body("Change anything in Settings: the gear in the island, or Isola's icon by the clock.", 15, Ui.Second);
+        text.Margin = new Thickness(0, 12, 0, 0);
+        stack.Children.Add(text);
+        grid.Children.Add(stack);
 
-        var row = new DockPanel { LastChildFill = false, Width = 320 };
-        var label = new TextBlock { Text = "Open Isola when I log in", FontSize = 13, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
-        DockPanel.SetDock(label, Dock.Left);
-        row.Children.Add(label);
+        var options = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        options.Children.Add(Ui.Label("Make it yours", 15, FontWeights.SemiBold));
+        var row = new DockPanel { LastChildFill = true };
         var toggle = SettingsWindow.Switch(Settings.Current.LaunchAtLogin, v => Settings.Current.LaunchAtLogin = v);
-        toggle.Margin = new Thickness(16, 0, 0, 0);
+        toggle.Margin = new Thickness(10, 0, 0, 0);
         DockPanel.SetDock(toggle, Dock.Right);
         row.Children.Add(toggle);
-        var glass = Glass(row, 14, new Thickness(16, 12, 16, 12));
-        glass.HorizontalAlignment = HorizontalAlignment.Left;
-        glass.Margin = new Thickness(0, 26, 0, 0);
-        stack.Children.Add(Reveal(glass, 0.34));
-        return stack;
+        var label = new TextBlock { Text = "Open Isola when I log in", FontSize = 13, FontWeight = FontWeights.Medium,
+            VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
+        row.Children.Add(label);
+        var card = Surface(row, 16, new Thickness(14));
+        card.Margin = new Thickness(0, 12, 0, 0);
+        options.Children.Add(card);
+        Grid.SetColumn(options, 1);
+        grid.Children.Add(options);
+        return grid;
     }
 
     // MARK: Pieces
 
-    /// <summary>Heavy display type, as large as fits.</summary>
-    static FrameworkElement Headline(string text, double size) => new Viewbox
+    /// <summary>Semibold display type, in the island's typography.</summary>
+    static TextBlock Headline(string text, double size) => new()
     {
-        StretchDirection = StretchDirection.DownOnly, MaxWidth = 748, HorizontalAlignment = HorizontalAlignment.Left,
-        Child = new TextBlock
-        {
-            Text = text, FontFamily = Heavy, FontSize = size, FontWeight = FontWeights.Black, Foreground = Brushes.White,
-            Effect = new DropShadowEffect { Color = Colors.Black, Opacity = 0.18, BlurRadius = 40, ShadowDepth = 8, Direction = 270 },
-        },
+        Text = text, FontFamily = Ui.Display, FontSize = size, FontWeight = FontWeights.SemiBold,
+        Foreground = Brushes.White, TextWrapping = TextWrapping.Wrap,
     };
 
     static TextBlock Body(string text, double size, double opacity, double maxWidth = double.PositiveInfinity) => new()
@@ -635,44 +531,11 @@ sealed class WelcomeWindow : Window
         TextWrapping = TextWrapping.Wrap, MaxWidth = maxWidth, LineHeight = size * 1.4, HorizontalAlignment = HorizontalAlignment.Left,
     };
 
-    /// <summary>The small label over a headline: a short line, then spaced capitals set in mono.</summary>
-    static FrameworkElement Eyebrow(string text, double delay)
-    {
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 10), Opacity = 0.8 };
-        row.Children.Add(new Border { Width = 18, Height = 2, CornerRadius = new CornerRadius(1), Background = Brushes.White, VerticalAlignment = VerticalAlignment.Center });
-        row.Children.Add(new TextBlock
-        {
-            Text = string.Join(" ", text.ToUpperInvariant().ToCharArray()), FontFamily = Ui.Mono, FontSize = 11,
-            FontWeight = FontWeights.SemiBold, Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center,
-        });
-        return Reveal(row, delay);
-    }
-
-    /// <summary>Comes in once, a beat after the page: up a little, out of a blur, into focus.</summary>
-    static FrameworkElement Reveal(FrameworkElement content, double delay)
-    {
-        var host = new Border { Child = content, Opacity = 0, HorizontalAlignment = content.HorizontalAlignment };
-        var move = new TranslateTransform(0, 18);
-        host.RenderTransform = move;
-        var blur = new BlurEffect { Radius = 10 };
-        host.Effect = blur;
-        var begin = TimeSpan.FromSeconds(delay);
-        var time = TimeSpan.FromSeconds(0.9);
-        host.BeginAnimation(OpacityProperty, new DoubleAnimation(1, time) { BeginTime = begin, EasingFunction = RevealEase });
-        move.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(0, time) { BeginTime = begin, EasingFunction = RevealEase });
-        var focus = new DoubleAnimation(0, time) { BeginTime = begin, EasingFunction = RevealEase };
-        focus.Completed += (_, _) => host.Effect = null;
-        blur.BeginAnimation(BlurEffect.RadiusProperty, focus);
-        return host;
-    }
-
-    /// <summary>Frosted glass with a hairline edge, lighter at the top as if lit from above.</summary>
-    static Border Glass(UIElement child, double radius, Thickness padding, double minHeight = 0) => new()
+    static Border Surface(UIElement child, double radius, Thickness padding, double minHeight = 0) => new()
     {
         Child = child, CornerRadius = new CornerRadius(radius), Padding = padding, MinHeight = minHeight,
-        Background = new LinearGradientBrush(Color.FromArgb(150, 52, 52, 58), Color.FromArgb(130, 30, 30, 34), 90),
-        BorderBrush = new LinearGradientBrush(Color.FromArgb(90, 255, 255, 255), Color.FromArgb(15, 255, 255, 255), 90),
-        BorderThickness = new Thickness(0.8),
+        Background = Ui.Fill, BorderBrush = Ui.White(SystemParameters.HighContrast ? 0.35 : 0.1),
+        BorderThickness = new Thickness(1),
     };
 
     static Border KeyCaps(string keys) => new()
@@ -682,33 +545,44 @@ sealed class WelcomeWindow : Window
         BorderBrush = Ui.White(0.16), BorderThickness = new Thickness(1),
     };
 
-    /// <summary>White capsule, black type: the one thing on the page to press. It gives a little under the pointer.</summary>
-    static Border Pill(TextBlock text, Action click, bool small = false)
+    // Native buttons keep keyboard navigation and automation instead of relying on mouse-up alone.
+    static ControlTemplate ButtonTemplate(double radius)
     {
-        var scale = new ScaleTransform(1, 1);
-        var glow = new DropShadowEffect { Color = Colors.White, ShadowDepth = 0, BlurRadius = 16, Opacity = 0 };
-        var pill = new Border
+        var surface = new FrameworkElementFactory(typeof(Border), "Surface");
+        surface.SetValue(Border.CornerRadiusProperty, new CornerRadius(radius));
+        var parent = new RelativeSource(RelativeSourceMode.TemplatedParent);
+        surface.SetBinding(Border.BackgroundProperty, new Binding("Background") { RelativeSource = parent });
+        surface.SetBinding(Border.BorderBrushProperty, new Binding("BorderBrush") { RelativeSource = parent });
+        surface.SetBinding(Border.BorderThicknessProperty, new Binding("BorderThickness") { RelativeSource = parent });
+        surface.SetBinding(Border.PaddingProperty, new Binding("Padding") { RelativeSource = parent });
+        var presenter = new FrameworkElementFactory(typeof(ContentPresenter));
+        presenter.SetValue(ContentPresenter.HorizontalAlignmentProperty, HorizontalAlignment.Stretch);
+        presenter.SetValue(ContentPresenter.VerticalAlignmentProperty, VerticalAlignment.Center);
+        presenter.SetValue(ContentPresenter.RecognizesAccessKeyProperty, true);
+        surface.AppendChild(presenter);
+        var template = new ControlTemplate(typeof(Button)) { VisualTree = surface };
+        var focus = new Trigger { Property = UIElement.IsKeyboardFocusedProperty, Value = true };
+        focus.Setters.Add(new Setter(Border.BorderBrushProperty, Ui.Brush(Ui.Blue), "Surface"));
+        focus.Setters.Add(new Setter(Border.BorderThicknessProperty, new Thickness(2), "Surface"));
+        template.Triggers.Add(focus);
+        return template;
+    }
+
+    static Button Pill(TextBlock text, Action click, bool small = false)
+    {
+        var button = new Button
         {
-            Child = text, Height = small ? 30 : 40, CornerRadius = new CornerRadius(small ? 15 : 20), Background = Brushes.White,
-            Padding = new Thickness(small ? 16 : 24, 0, small ? 16 : 24, 0), Cursor = Cursors.Hand, Effect = glow,
-            RenderTransform = scale, RenderTransformOrigin = new Point(0.5, 0.5), VerticalAlignment = VerticalAlignment.Center,
+            Content = text, Height = small ? 30 : 38, Background = Brushes.White,
+            Padding = new Thickness(small ? 14 : 22, 0, small ? 14 : 22, 0),
+            BorderThickness = new Thickness(1), BorderBrush = Brushes.White,
+            Cursor = Cursors.Hand, VerticalAlignment = VerticalAlignment.Center,
+            Template = ButtonTemplate(small ? 15 : 19),
         };
-        void To(double size, double ms)
-        {
-            var ease = new BackEase { Amplitude = 0.3, EasingMode = EasingMode.EaseOut };
-            scale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(size, TimeSpan.FromMilliseconds(ms)) { EasingFunction = ease });
-            scale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(size, TimeSpan.FromMilliseconds(ms)) { EasingFunction = ease });
-        }
-        pill.MouseEnter += (_, _) => { To(1.03, 250); glow.BeginAnimation(DropShadowEffect.OpacityProperty, new DoubleAnimation(0.35, TimeSpan.FromMilliseconds(250))); };
-        pill.MouseLeave += (_, _) => { To(1, 250); glow.BeginAnimation(DropShadowEffect.OpacityProperty, new DoubleAnimation(0, TimeSpan.FromMilliseconds(250))); };
-        pill.MouseLeftButtonDown += (_, e) => { e.Handled = true; To(0.95, 100); };
-        pill.MouseLeftButtonUp += (_, e) =>
-        {
-            e.Handled = true;
-            To(pill.IsMouseOver ? 1.03 : 1, 300);
-            click();
-        };
-        return pill;
+        button.Click += (_, _) => click();
+        button.MouseEnter += (_, _) => button.Background = Ui.White(0.85);
+        button.MouseLeave += (_, _) => button.Background = Brushes.White;
+        Ui.Press(button, 0.97);
+        return button;
     }
 
     static void Launch(string uri)
@@ -719,40 +593,32 @@ sealed class WelcomeWindow : Window
 
     [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
 
-    /// <summary>A big keyboard key, lit from above, that sinks when pressed and glows green once the shortcut worked.</summary>
+    /// <summary>A quiet keycap which follows the actual keyboard, without a glow.</summary>
     sealed class BigKey : Grid
     {
         readonly Border face;
         readonly TranslateTransform sink = new();
-        readonly DropShadowEffect glow = new() { ShadowDepth = 0, BlurRadius = 36, Opacity = 0 };
-        readonly GradientStop top = new(Color.FromRgb(71, 71, 71), 0), bottom = new(Color.FromRgb(43, 43, 43), 1);
         bool held, done;
 
         public BigKey(string symbol, string label, double width)
         {
             Width = width;
-            Height = 98;
-            Children.Add(new Border { Height = 92, VerticalAlignment = VerticalAlignment.Bottom, CornerRadius = new CornerRadius(18), Background = Ui.Brush(Color.FromRgb(15, 15, 15)) });
+            Height = 80;
+            AutomationProperties.SetName(this, label.Length > 0 ? label : symbol);
+            Children.Add(new Border { Height = 76, VerticalAlignment = VerticalAlignment.Bottom,
+                CornerRadius = new CornerRadius(16), Background = Ui.Brush(Ui.Rgb(15, 15, 15)) });
             var inside = new Grid();
             if (symbol.Length > 0)
-                inside.Children.Add(new TextBlock
-                {
-                    Text = symbol, FontSize = 30, FontWeight = FontWeights.SemiBold, Foreground = Brushes.White,
-                    HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 10, 16, 0),
-                });
+                inside.Children.Add(new TextBlock { Text = symbol, FontSize = 27, FontWeight = FontWeights.Medium,
+                    Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Right,
+                    VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 10, 12, 0) });
             if (label.Length > 0)
-                inside.Children.Add(new TextBlock
-                {
-                    Text = label, FontSize = 20, FontWeight = FontWeights.SemiBold, Foreground = Ui.White(0.85),
-                    HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(14, 0, 0, 12),
-                });
-            face = new Border
-            {
-                Height = 92, VerticalAlignment = VerticalAlignment.Top, CornerRadius = new CornerRadius(18),
-                Background = new LinearGradientBrush(new GradientStopCollection { top, bottom }, 90),
-                BorderBrush = Ui.White(0.22), BorderThickness = new Thickness(1), Child = inside,
-                RenderTransform = sink, Effect = glow,
-            };
+                inside.Children.Add(new TextBlock { Text = label, FontSize = 15, FontWeight = FontWeights.Medium,
+                    Foreground = Ui.White(Ui.Second), HorizontalAlignment = HorizontalAlignment.Left,
+                    VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(10, 0, 0, 10) });
+            face = new Border { Height = 76, VerticalAlignment = VerticalAlignment.Top, CornerRadius = new CornerRadius(16),
+                Background = Ui.Fill, BorderBrush = Ui.White(0.18), BorderThickness = new Thickness(1), Child = inside,
+                RenderTransform = sink };
             Children.Add(face);
         }
 
@@ -760,64 +626,187 @@ sealed class WelcomeWindow : Window
         {
             if (now == held) return;
             held = now;
-            // Down quickly; back up with a little bounce.
-            IEasingFunction ease = now ? new CubicEase { EasingMode = EasingMode.EaseOut } : new ElasticEase { Oscillations = 1, Springiness = 6, EasingMode = EasingMode.EaseOut };
-            sink.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(now ? 5 : 0, TimeSpan.FromMilliseconds(now ? 90 : 420)) { EasingFunction = ease });
-            var ms = TimeSpan.FromMilliseconds(120);
-            top.BeginAnimation(GradientStop.ColorProperty, new ColorAnimation(now ? Color.FromRgb(56, 56, 56) : Color.FromRgb(71, 71, 71), ms));
-            bottom.BeginAnimation(GradientStop.ColorProperty, new ColorAnimation(now ? Color.FromRgb(33, 33, 33) : Color.FromRgb(43, 43, 43), ms));
-            face.BorderBrush = Ui.White(now ? 0.4 : 0.22);
-            Glow(true);
+            face.Background = held ? Ui.FillHover : Ui.Fill;
+            face.BorderBrush = done ? Ui.Brush(Ui.Green) : Ui.White(held ? 0.35 : 0.18);
+            var offset = held && !Ui.Still ? 4 : 0;
+            if (Ui.Still) sink.Y = offset;
+            else sink.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(offset, TimeSpan.FromMilliseconds(held ? 90 : 180))
+            { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
         }
 
-        public void SetDone(bool now, bool animate)
+        public void SetDone(bool now)
         {
             done = now;
-            Glow(animate);
-        }
-
-        void Glow(bool animate)
-        {
-            glow.Color = done ? Ui.Green : Colors.White;
-            var to = done ? 0.35 : held ? 0.18 : 0;
-            glow.BeginAnimation(DropShadowEffect.OpacityProperty, new DoubleAnimation(to, TimeSpan.FromMilliseconds(animate ? 300 : 0)));
+            face.BorderBrush = now ? Ui.Brush(Ui.Green) : Ui.White(held ? 0.35 : 0.18);
         }
     }
 
-    /// <summary>One way to open the island, as a card with a small moving picture of it.</summary>
-    sealed class WayCard : Border
+    /// <summary>A live, local illustration of the island with synthetic example content. No media access.</summary>
+    sealed class IslandDemo : Grid
+    {
+        readonly Grid desktop = new() { Background = Ui.Brush(Ui.Rgb(58, 58, 58)), ClipToBounds = true };
+        readonly Grid island = new() { VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Center };
+        readonly Grid open = new() { Width = 244, VerticalAlignment = VerticalAlignment.Top };
+        readonly Grid closed = new() { Width = 130, VerticalAlignment = VerticalAlignment.Top };
+        readonly TextBlock hint = Ui.Label("Click to close", 12, FontWeights.Medium, Ui.Second);
+        readonly Button click = new();
+        bool expanded = true;
+
+        public IslandDemo()
+        {
+            Height = 284;
+            var content = new DockPanel();
+            var caption = new DockPanel { Margin = new Thickness(0, 12, 0, 0) };
+            caption.Children.Add(Ui.Label("Island preview", 12, FontWeights.SemiBold));
+            hint.HorizontalAlignment = HorizontalAlignment.Right;
+            caption.Children.Add(hint);
+            DockPanel.SetDock(caption, Dock.Bottom);
+            content.Children.Add(caption);
+            click.Content = desktop;
+            click.Padding = new Thickness(0);
+            click.Template = ButtonTemplate(16);
+            click.Background = Brushes.Transparent;
+            click.BorderBrush = Brushes.Transparent;
+            click.BorderThickness = new Thickness(1);
+            click.Cursor = Cursors.Hand;
+            click.Click += (_, _) => { expanded = !expanded; Show(true); };
+            content.Children.Add(click);
+            Children.Add(Surface(content, 24, new Thickness(12), 284));
+            desktop.SizeChanged += (_, _) => desktop.Clip = new RectangleGeometry(new Rect(0, 0, desktop.ActualWidth, desktop.ActualHeight), 16, 16);
+
+            var strip = new DockPanel { Height = 22, VerticalAlignment = VerticalAlignment.Top,
+                Background = Ui.Fill, LastChildFill = false };
+            var start = Ui.Label("Desktop", 10, FontWeights.Medium);
+            start.Margin = new Thickness(12, 0, 0, 0);
+            start.VerticalAlignment = VerticalAlignment.Center;
+            DockPanel.SetDock(start, Dock.Left);
+            strip.Children.Add(start);
+            var clock = Ui.Label("9:41", 10, FontWeights.Medium);
+            clock.Margin = new Thickness(0, 0, 12, 0);
+            clock.VerticalAlignment = VerticalAlignment.Center;
+            DockPanel.SetDock(clock, Dock.Right);
+            strip.Children.Add(clock);
+            desktop.Children.Add(strip);
+            desktop.Children.Add(island);
+            island.Background = Brushes.Black;
+            island.Margin = new Thickness(0, 4, 0, 0);
+            island.SizeChanged += (_, _) =>
+            {
+                var radius = expanded ? 26 : island.ActualHeight / 2;
+                island.Clip = Ui.Outline(0, 0, island.ActualWidth, island.ActualHeight, radius, radius);
+            };
+
+            var music = new StackPanel { Margin = new Thickness(10, 10, 10, 10) };
+            var tabs = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Center };
+            foreach (var glyph in new[] { Ui.Home, Ui.Media, Ui.Folder, Ui.Gear })
+            {
+                var chip = new Border { Child = Ui.Glyph(glyph, 11), Margin = new Thickness(5, 0, 5, 0),
+                    Padding = new Thickness(7, 5, 7, 5), CornerRadius = new CornerRadius(9),
+                    Background = glyph == Ui.Media ? Ui.FillHover : Brushes.Transparent };
+                tabs.Children.Add(chip);
+            }
+            music.Children.Add(new Border { CornerRadius = new CornerRadius(15), Background = Ui.Fill, Child = tabs,
+                HorizontalAlignment = HorizontalAlignment.Center });
+            var info = new DockPanel { Margin = new Thickness(0, 10, 0, 0) };
+            var art = Artwork(46);
+            art.Margin = new Thickness(0, 0, 10, 0);
+            DockPanel.SetDock(art, Dock.Left);
+            info.Children.Add(art);
+            var labels = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            labels.Children.Add(Ui.Label("Now Playing", 12, FontWeights.SemiBold));
+            labels.Children.Add(Ui.Label("Example track", 10, FontWeights.Normal, Ui.Second));
+            info.Children.Add(labels);
+            music.Children.Add(info);
+            var progress = new Grid { Height = 3, Margin = new Thickness(0, 10, 0, 0) };
+            progress.Children.Add(new Border { CornerRadius = new CornerRadius(1.5), Background = Ui.FillHover });
+            progress.Children.Add(new Border { HorizontalAlignment = HorizontalAlignment.Left, Width = 78, CornerRadius = new CornerRadius(1.5), Background = Brushes.White });
+            music.Children.Add(progress);
+            var transport = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 8, 0, 0) };
+            foreach (var glyph in new[] { Ui.Previous, Ui.Pause, Ui.Next })
+            {
+                var icon = Ui.Transport(glyph, glyph == Ui.Pause ? 19 : 15);
+                icon.Margin = new Thickness(12, 0, 12, 0);
+                transport.Children.Add(icon);
+            }
+            music.Children.Add(transport);
+            open.Children.Add(music);
+            var smallMusic = Artwork(18);
+            smallMusic.HorizontalAlignment = HorizontalAlignment.Left;
+            smallMusic.VerticalAlignment = VerticalAlignment.Center;
+            smallMusic.Margin = new Thickness(8, 0, 0, 0);
+            closed.Height = 26;
+            closed.Children.Add(smallMusic);
+            var bars = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right,
+                VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) };
+            foreach (var h in new[] { 5, 10, 7 })
+                bars.Children.Add(new Border { Width = 2, Height = h, Background = Ui.Brush(Ui.Green),
+                    CornerRadius = new CornerRadius(1), Margin = new Thickness(1), VerticalAlignment = VerticalAlignment.Center });
+            closed.Children.Add(bars);
+            island.Children.Add(open);
+            island.Children.Add(closed);
+            Show(false);
+        }
+
+        static Border Artwork(double size) => new()
+        {
+            Width = size, Height = size, CornerRadius = new CornerRadius(size < 20 ? 5 : 8),
+            Background = Ui.Brush(Ui.Rgb(97, 135, 115)), Child = Ui.Glyph(Ui.Music, size * 0.43),
+        };
+
+        void Show(bool animate)
+        {
+            hint.Text = expanded ? "Click to close" : "Click to open";
+            AutomationProperties.SetName(click, expanded ? "Close the example island" : "Open the example island");
+            var width = expanded ? 272 : 130;
+            var height = expanded ? 158 : 26;
+            open.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
+            closed.Visibility = expanded ? Visibility.Collapsed : Visibility.Visible;
+            if (!animate || Ui.Still)
+            {
+                island.BeginAnimation(WidthProperty, null);
+                island.BeginAnimation(HeightProperty, null);
+                island.Width = width; island.Height = height;
+                island.Clip = Ui.Outline(0, 0, width, height, expanded ? 26 : 13, expanded ? 26 : 13);
+                return;
+            }
+            var time = TimeSpan.FromMilliseconds(350);
+            var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+            island.BeginAnimation(WidthProperty, new DoubleAnimation(island.ActualWidth, width, time) { EasingFunction = ease });
+            island.BeginAnimation(HeightProperty, new DoubleAnimation(island.ActualHeight, height, time) { EasingFunction = ease });
+        }
+    }
+
+    /// <summary>A choice shown with the real island outline, a visible check, and native keyboard activation.</summary>
+    sealed class WayCard : Button
     {
         public OpenWith Way { get; }
         public event Action? Chosen;
-        readonly ScaleTransform scale = new(1, 1);
+        readonly Grid screen;
+        readonly Grid miniature = new() { Background = Brushes.Black, VerticalAlignment = VerticalAlignment.Top,
+            HorizontalAlignment = HorizontalAlignment.Center };
+        readonly TextBlock selectedMark = Ui.Glyph(Ui.Check, 12);
+        bool selected;
 
         public WayCard(OpenWith way, bool chosen)
         {
             Way = way;
             Cursor = Cursors.Hand;
-            CornerRadius = new CornerRadius(18);
             Padding = new Thickness(12);
-            Background = new LinearGradientBrush(Color.FromArgb(150, 52, 52, 58), Color.FromArgb(130, 30, 30, 34), 90);
-            BorderThickness = new Thickness(2);
-            RenderTransform = scale;
-            RenderTransformOrigin = new Point(0.5, 0.5);
-
-            // The picture: the island at the top of a small screen, and the pointer doing what opens it.
-            var picture = new Grid { Height = 96, ClipToBounds = true };
-            picture.Children.Add(new Border { CornerRadius = new CornerRadius(12), Background = Ui.White(0.06) });
-            var island = new Border
-            {
-                Width = 64, Height = 16, CornerRadius = new CornerRadius(8), Background = Brushes.Black, BorderBrush = Ui.White(0.18),
-                BorderThickness = new Thickness(0.5), VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Center,
-                Margin = new Thickness(0, 8, 0, 0),
-            };
-            picture.Children.Add(island);
-            var pointer = new Canvas { Width = 20, Height = 24, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, IsHitTestVisible = false };
+            BorderThickness = new Thickness(1.5);
+            Template = ButtonTemplate(18);
+            var stack = new StackPanel();
+            screen = new Grid { Height = 86, Background = Ui.Brush(Ui.Rgb(58, 58, 58)), ClipToBounds = true };
+            screen.SizeChanged += (_, _) => screen.Clip = new RectangleGeometry(new Rect(0, 0, screen.ActualWidth, screen.ActualHeight), 12, 12);
+            miniature.Margin = new Thickness(0, 4, 0, 0);
+            screen.Children.Add(miniature);
+            var pointer = new Canvas { Width = 20, Height = 24, HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Top, IsHitTestVisible = false };
             pointer.Children.Add(new System.Windows.Shapes.Path
             {
-                Data = Geometry.Parse("M0,0 L0,17 L4.5,13 L7.5,20 L10.5,18.7 L7.6,12 L13,12 Z"), Fill = Brushes.White, Stroke = Brushes.Black,
-                StrokeThickness = 1, StrokeLineJoin = PenLineJoin.Round,
+                Data = Geometry.Parse("M0,0 L0,17 L4.5,13 L7.5,20 L10.5,18.7 L7.6,12 L13,12 Z"),
+                Fill = Brushes.White, Stroke = Brushes.Black, StrokeThickness = 1, StrokeLineJoin = PenLineJoin.Round,
             });
+            pointer.RenderTransform = new TranslateTransform(20, 46);
             if (way == OpenWith.Scroll)
             {
                 var down = Ui.Glyph(Ui.Down, 9, Ui.White(0.8));
@@ -825,55 +814,39 @@ sealed class WelcomeWindow : Window
                 Canvas.SetTop(down, -2);
                 pointer.Children.Add(down);
             }
-            var ring = new Ellipse { Width = 14, Height = 14, Stroke = Ui.White(0.8), StrokeThickness = 1.5, Opacity = 0 };
-            Canvas.SetLeft(ring, -7);
-            Canvas.SetTop(ring, -7);
-            if (way == OpenWith.Click) pointer.Children.Insert(0, ring);
-            var move = new TranslateTransform(34, 62);
-            pointer.RenderTransform = move;
-            picture.Children.Add(pointer);
-
-            var words = new StackPanel { Margin = new Thickness(0, 12, 0, 0) };
-            words.Children.Add(new TextBlock { Text = Title(way), FontSize = 15, FontWeight = FontWeights.Bold });
-            words.Children.Add(new TextBlock { Text = Detail(way), FontSize = 11.5, Foreground = Ui.White(0.6), Margin = new Thickness(0, 2, 0, 0), TextWrapping = TextWrapping.Wrap });
-            var stack = new StackPanel();
-            stack.Children.Add(picture);
+            screen.Children.Add(pointer);
+            stack.Children.Add(screen);
+            var words = new DockPanel { Margin = new Thickness(0, 12, 0, 4) };
+            DockPanel.SetDock(selectedMark, Dock.Right);
+            words.Children.Add(selectedMark);
+            words.Children.Add(Ui.Label(Title(way), 14, FontWeights.SemiBold));
             stack.Children.Add(words);
-            Child = stack;
-
-            // Over and over: the pointer goes up to the island, and it grows.
-            var phase = TimeSpan.FromSeconds(1.4);
-            var ease = new SineEase { EasingMode = EasingMode.EaseInOut };
-            DoubleAnimation Loop(double to) => new(to, phase) { EasingFunction = ease, AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever, BeginTime = TimeSpan.FromSeconds(0.4) };
-            island.BeginAnimation(WidthProperty, Loop(120));
-            island.BeginAnimation(HeightProperty, Loop(40));
-            island.SizeChanged += (_, _) => island.CornerRadius = new CornerRadius(island.ActualHeight / 2);
-            move.BeginAnimation(TranslateTransform.XProperty, Loop(6));
-            move.BeginAnimation(TranslateTransform.YProperty, Loop(26));
-            if (way == OpenWith.Click)
-            {
-                var pulse = new DoubleAnimationUsingKeyFrames { RepeatBehavior = RepeatBehavior.Forever, Duration = TimeSpan.FromSeconds(2.8), BeginTime = TimeSpan.FromSeconds(0.4) };
-                pulse.KeyFrames.Add(new LinearDoubleKeyFrame(0, KeyTime.FromTimeSpan(TimeSpan.FromSeconds(1.2))));
-                pulse.KeyFrames.Add(new LinearDoubleKeyFrame(1, KeyTime.FromTimeSpan(TimeSpan.FromSeconds(1.35))));
-                pulse.KeyFrames.Add(new LinearDoubleKeyFrame(0, KeyTime.FromTimeSpan(TimeSpan.FromSeconds(1.7))));
-                ring.BeginAnimation(OpacityProperty, pulse);
-            }
-
-            MouseLeftButtonUp += (_, e) =>
-            {
-                e.Handled = true;
-                Chosen?.Invoke();
-            };
-            SetChosen(chosen, false);
+            stack.Children.Add(new TextBlock { Text = Detail(way), FontSize = 12, Foreground = Ui.White(Ui.Second), TextWrapping = TextWrapping.Wrap });
+            Content = stack;
+            Click += (_, _) => Chosen?.Invoke();
+            MouseEnter += (_, _) => UpdatePreview();
+            MouseLeave += (_, _) => UpdatePreview();
+            SetChosen(chosen);
         }
 
-        public void SetChosen(bool on, bool animate = true)
+        void UpdatePreview()
         {
-            BorderBrush = on ? Brushes.White : Ui.White(0.08);
-            var spring = new BackEase { Amplitude = 0.3, EasingMode = EasingMode.EaseOut };
-            var ms = TimeSpan.FromMilliseconds(animate ? 350 : 0);
-            scale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(on ? 1.02 : 1, ms) { EasingFunction = spring });
-            scale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(on ? 1.02 : 1, ms) { EasingFunction = spring });
+            var open = selected || IsMouseOver;
+            var w = open ? 116 : 64;
+            var h = open ? 40 : 16;
+            miniature.Width = w;
+            miniature.Height = h;
+            miniature.Clip = Ui.Outline(0, 0, w, h, open ? 16 : 8, open ? 16 : 8);
+        }
+
+        public void SetChosen(bool on)
+        {
+            selected = on;
+            BorderBrush = on ? Brushes.White : Ui.White(SystemParameters.HighContrast ? 0.35 : 0.1);
+            Background = on ? Ui.FillHover : Ui.Fill;
+            selectedMark.Opacity = on ? 1 : 0;
+            AutomationProperties.SetName(this, Title(Way) + (on ? ", selected" : ""));
+            UpdatePreview();
         }
 
         static string Title(OpenWith way) => way switch
@@ -889,46 +862,5 @@ sealed class WelcomeWindow : Window
             OpenWith.Click => "Opens only when you click.",
             _ => "Scroll down on it to open.",
         };
-    }
-}
-
-/// <summary>A CSS-style cubic Bézier timing curve, as the Mac's animations use.</summary>
-sealed class CubicBezier : IEasingFunction
-{
-    readonly double x1, y1, x2, y2;
-
-    public CubicBezier(double x1, double y1, double x2, double y2) => (this.x1, this.y1, this.x2, this.y2) = (x1, y1, x2, y2);
-
-    static double At(double t, double a, double b) => 3 * a * t * (1 - t) * (1 - t) + 3 * b * t * t * (1 - t) + t * t * t;
-    static double Slope(double t, double a, double b) => 3 * a * (1 - t) * (1 - t) + 6 * (b - a) * t * (1 - t) + 3 * (1 - b) * t * t;
-
-    public double Ease(double time)
-    {
-        if (time <= 0) return 0;
-        if (time >= 1) return 1;
-        // Find the curve's t for this point in time, then its progress there.
-        var t = time;
-        for (var i = 0; i < 8; i++)
-        {
-            var error = At(t, x1, x2) - time;
-            if (Math.Abs(error) < 1e-5) break;
-            var slope = Slope(t, x1, x2);
-            if (Math.Abs(slope) < 1e-6) break;
-            t -= error / slope;
-        }
-        if (t < 0 || t > 1 || Math.Abs(At(t, x1, x2) - time) > 1e-3)
-        {
-            // Bisection, where Newton's method wandered off.
-            double low = 0, high = 1;
-            t = time;
-            for (var i = 0; i < 30; i++)
-            {
-                var x = At(t, x1, x2);
-                if (Math.Abs(x - time) < 1e-6) break;
-                if (x < time) low = t; else high = t;
-                t = (low + high) / 2;
-            }
-        }
-        return At(t, y1, y2);
     }
 }

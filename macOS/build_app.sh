@@ -110,7 +110,7 @@ if [ -n "$COMMIT" ]; then /usr/libexec/PlistBuddy -c "Add :IsolaCommit string $C
 CHANNEL="${ISOLA_CHANNEL:-}"
 if [ -z "$CHANNEL" ] && [ -e ../.git ] && [ "$(git -C .. rev-parse --abbrev-ref HEAD 2>/dev/null || true)" = "dev" ]; then CHANNEL="dev"; fi
 if [[ "$CHANNEL" =~ ^[a-z]+$ ]]; then /usr/libexec/PlistBuddy -c "Add :IsolaChannel string $CHANNEL" "$APP/Contents/Info.plist"; fi
-cp Resources/AppIcon.icns Resources/MenuIcon.png Resources/MenuIcon@2x.png Resources/Welcome.mp4 Resources/Tour-*.jpg "$APP/Contents/Resources/"
+cp Resources/AppIcon.icns Resources/MenuIcon.png Resources/MenuIcon@2x.png "$APP/Contents/Resources/"
 
 if ! build_adapter; then
     echo "Warning: could not build the media adapter. Isola will only see Music and Spotify."

@@ -1,11 +1,10 @@
 import AppKit
-import AVFoundation
 import ApplicationServices
 import ServiceManagement
 import SwiftUI
 
-/// The welcome tour, the first time Isola starts (and from Settings, General): what the island does, the shortcuts
-/// worth knowing, the permissions some features need, and starting at login.
+/// The first run tour and its entry in Settings. Match the island's own black surface, continuous contours,
+/// quiet cards and spring motion; do not show outdated recordings of the interface.
 enum Onboarding {
     private static var window: NSWindow?
 
@@ -20,7 +19,6 @@ enum Onboarding {
         made.titleVisibility = .hidden
         made.isMovableByWindowBackground = true
         made.isReleasedWhenClosed = false
-        // Always dark: the film and the type are made for it, as Apple's own welcome screens are.
         made.appearance = NSAppearance(named: .darkAqua)
         made.backgroundColor = .black
         made.contentView = NSHostingView(rootView: OnboardingView { close() })
@@ -39,58 +37,28 @@ enum Onboarding {
 
 struct OnboardingView: View {
     let done: () -> Void
-    @State private var step = 0
-    @State private var forward = true
-    @State private var layer = 0
+    @State private var step: Int
     @State private var trusted = AXIsProcessTrusted()
     @State private var screen = CGPreflightScreenCaptureAccess()
     @State private var atLogin = SMAppService.mainApp.status == .enabled
     @State private var triedShortcut = false
     @StateObject private var keys = HeldKeys()
-    /// On the last page: put the downloaded installer in the Trash when the tour closes. Ticked unless running
-    /// from the installer's own disk image, which can't be thrown away from inside.
+    /// Installer cleanup remains optional and is offered only outside the mounted installer.
     @State private var trashInstaller = !InstallerCleanup.runningFromImage
     @AppStorage(Prefs.openWith) private var openWith: OpenWith = .hover
-    private let steps = 6
+    private let steps = ["Welcome", "Shortcut", "Opening", "Tools", "Permissions", "Finish"]
     private let tick = Timer.publish(every: 1.5, on: .main, in: .common).autoconnect()
-    static let ease = Animation.timingCurve(0.32, 0.72, 0, 1, duration: 0.7)
-    /// The picture behind each page after the first (Resources/Tour-*.jpg).
-    static let pictures: [Int: String] = [1: "Tour-Shortcut", 2: "Tour-Opening", 3: "Tour-Try",
-                                          4: "Tour-Perms", 5: "Tour-Finish"]
+
+    init(startAt: Int = 0, done: @escaping () -> Void) {
+        self.done = done
+        _step = State(initialValue: min(max(startAt, 0), 5))
+    }
 
     var body: some View {
-        ZStack {
-            // The film, made in Riptide: the island opening into a music card and a charging pill, over a drifting
-            // wallpaper. It is on the first page only, gone (not frozen) behind the others.
-            Color.black.ignoresSafeArea()
-            LoopingVideo(name: "Welcome", playing: step == 0)
-                .opacity(step == 0 ? 1 : 0)
-                .animation(.easeInOut(duration: 0.6), value: step)
-                .ignoresSafeArea()
-            // Each page after it has a picture of its own, in the film's style: the island at the top doing what
-            // the page is about, over a wallpaper of the page's colours. The new one fades in on top of the old,
-            // which stays whole until it is nearly covered, so nothing behind shows through, forward or back.
+        VStack(spacing: 0) {
+            header
             ZStack {
-                if let picture = Self.pictures[step] {
-                    TourPicture(name: picture).id(step)
-                        .zIndex(Double(layer))
-                        .transition(.asymmetric(
-                            insertion: .opacity.animation(.easeInOut(duration: 0.6)),
-                            removal: .opacity.animation(.easeInOut(duration: 0.35).delay(0.5))))
-                }
-            }
-            .ignoresSafeArea()
-            if Self.pictures[step] != nil {
-                // Darker to the left and at the bottom, where the words are.
-                LinearGradient(colors: [.black.opacity(0.55), .black.opacity(0.12)], startPoint: .leading,
-                               endPoint: UnitPoint(x: 0.7, y: 0.5))
-                    .ignoresSafeArea()
-            }
-            LinearGradient(colors: [.clear, .black.opacity(step == 0 ? 0.75 : 0.55)], startPoint: .center, endPoint: .bottom)
-                .ignoresSafeArea()
-
-            VStack(spacing: 0) {
-                ZStack {
+                Group {
                     switch step {
                     case 0: welcome
                     case 1: shortcut
@@ -101,53 +69,69 @@ struct OnboardingView: View {
                     }
                 }
                 .id(step)
-                .transition(.asymmetric(
-                    insertion: .offset(x: forward ? 60 : -60).combined(with: .opacity).combined(with: .blurIn),
-                    removal: .offset(x: forward ? -60 : 60).combined(with: .opacity).combined(with: .blurIn)))
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-                .padding(.horizontal, 56)
-                .padding(.top, 48)
-
-                bar
+                .transition(.focus(scale: 0.985, anchor: .center))
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+            .padding(.horizontal, 48)
+
+            bar
         }
+        .background(Color.black)
         .foregroundStyle(.white)
         .frame(width: 860, height: 580)
-        .animation(Self.ease, value: step)
         .onReceive(NotificationCenter.default.publisher(for: .isolaHotKeyPressed)) { _ in
             guard step == 1, !triedShortcut else { return }
-            withAnimation(.spring(response: 0.45, dampingFraction: 0.7)) { triedShortcut = true }
+            withAnimation(Motion.settle) { triedShortcut = true }
         }
-        // The big keys follow the real ones while the shortcut page is up: Option alone puts Option down.
         .onChange(of: step) { _, now in now == 1 ? keys.start() : keys.stop() }
+        .onAppear { if step == 1 { keys.start() } }
         .onDisappear { keys.stop() }
         .onReceive(tick) { _ in
+            guard step == 4 else { return }
             trusted = AXIsProcessTrusted()
             screen = CGPreflightScreenCaptureAccess()
         }
     }
 
+    private var header: some View {
+        HStack(spacing: 10) {
+            IslandMark().frame(width: 28, height: 28).accessibilityHidden(true)
+            Text("Isola").font(.system(size: 15, weight: .semibold))
+            Spacer()
+            Text(steps[step])
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(Color.islandSecondary)
+        }
+        .padding(.top, 42)
+        .padding(.horizontal, 48)
+        .padding(.bottom, 16)
+        .overlay(alignment: .bottom) { Rectangle().fill(Color.islandFill).frame(height: 1).padding(.horizontal, 48) }
+    }
+
     private var bar: some View {
-        HStack(spacing: 16) {
-            HStack(spacing: 6) {
-                ForEach(0..<steps, id: \.self) { i in
-                    Capsule().fill(.white.opacity(i <= step ? 0.95 : 0.22))
-                        .frame(width: i == step ? 28 : 8, height: 4)
+        HStack(spacing: 14) {
+            HStack(spacing: 5) {
+                ForEach(steps.indices, id: \.self) { i in
+                    Capsule().fill(.white.opacity(i == step ? 1 : 0.2))
+                        .frame(width: i == step ? 24 : 7, height: 4)
                 }
             }
-            Text(String(format: "%02d / %02d", step + 1, steps))
-                .font(.system(size: 11, weight: .medium, design: .monospaced))
-                .foregroundStyle(.white.opacity(0.5))
+            .accessibilityHidden(true)
+            Text("\(step + 1) of \(steps.count)")
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(Color.islandSecondary)
+                .accessibilityLabel("Step \(step + 1) of \(steps.count)")
             Spacer()
             if step > 0 {
                 Button("Back") { go(step - 1) }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.press)
                     .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.7))
-                    .padding(.horizontal, 10)
+                    .foregroundStyle(Color.islandSecondary)
+                    .padding(.horizontal, 12)
+                    .frame(height: 38)
             }
-            PillButton(title: step == steps - 1 ? "Start using Isola" : "Continue") {
-                if step == steps - 1 {
+            TourButton(title: step == steps.count - 1 ? "Start using Isola" : "Continue") {
+                if step == steps.count - 1 {
                     if trashInstaller { InstallerCleanup.run() }
                     done()
                 } else {
@@ -156,258 +140,349 @@ struct OnboardingView: View {
             }
             .keyboardShortcut(.defaultAction)
         }
-        .padding(.horizontal, 56)
-        .padding(.top, 22)
-        .padding(.bottom, 30)
+        .padding(.horizontal, 48)
+        .padding(.vertical, 20)
+        .overlay(alignment: .top) { Rectangle().fill(Color.islandFill).frame(height: 1).padding(.horizontal, 48) }
     }
 
     private func go(_ to: Int) {
-        forward = to > step
-        layer += 1
-        withAnimation(Self.ease) { step = to }
+        guard steps.indices.contains(to), to != step else { return }
+        withAnimation(Motion.reduced ? nil : Motion.settle) { step = to }
     }
 
-    // MARK: pages
+    private func heading(_ title: String, _ detail: String? = nil) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(title)
+                .font(.system(size: 37, weight: .semibold))
+                .tracking(-1.2)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+            if let detail {
+                Text(detail)
+                    .font(.system(size: 15))
+                    .foregroundStyle(Color.islandSecondary)
+                    .lineSpacing(3)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
 
     private var welcome: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Eyebrow("Welcome to Isola", delay: 0.05)
-            Reveal(delay: 0.12) { Headline("Your notch,", size: 76) }
-            Reveal(delay: 0.22) {
-                Headline("but alive.", size: 76)
-                    .foregroundStyle(LinearGradient(colors: [Color(red: 1, green: 0.62, blue: 0.42), Color(red: 1, green: 0.38, blue: 0.62),
-                                                              Color(red: 0.62, green: 0.5, blue: 1)],
-                                                     startPoint: .leading, endPoint: .trailing))
+        HStack(spacing: 36) {
+            VStack(alignment: .leading, spacing: 22) {
+                heading("Your Mac,\nwithin reach.",
+                        "Music, files, your clipboard, your calendar and little things happening on your Mac. A set of tools at the top of your screen.")
+                Label("One island. A whole toolkit.", systemImage: "cursorarrow.rays")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(Color.islandSecondary)
             }
-            Reveal(delay: 0.34) {
-                Text("Music, files, your clipboard, your calendar and what your Mac is doing, at the top of the screen. Point at it to open it.")
-                    .font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.72))
-                    .lineSpacing(3)
-                    .frame(maxWidth: 440, alignment: .leading)
-                    .padding(.top, 18)
-            }
+            TourIslandPreview()
+                .frame(width: 378, height: 284)
         }
     }
 
-    /// As the best Mac apps do on their first run: the one shortcut worth learning, on big keys, and a moment to
-    /// try it. The keys go down when it's pressed, and the island opens.
     private var shortcut: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Eyebrow("From anywhere", delay: 0.05)
-            Reveal(delay: 0.1) { Headline(triedShortcut ? "That's it." : "Press it once.", size: 58) }
-            Reveal(delay: 0.16) {
-                Text(triedShortcut
-                     ? "The island opened. Press the same keys to put it away, from any app."
-                     : "Control, Option and A open the island from any app, without reaching for the mouse. Try it now.")
-                    .font(.system(size: 14, weight: .medium)).foregroundStyle(.white.opacity(0.7))
-                    .frame(maxWidth: 480, alignment: .leading)
-                    .padding(.top, 8)
-            }
-            Reveal(delay: 0.24) {
-                HStack(spacing: 14) {
+        HStack(alignment: .center, spacing: 30) {
+            heading(triedShortcut ? "That's it." : "Open it from anywhere.",
+                    triedShortcut
+                    ? "The island opened. Press the same keys to put it away."
+                    : "Control, Option and A open the island from any app, without reaching for the mouse. Try it now.")
+            VStack(spacing: 22) {
+                HStack(spacing: 10) {
                     BigKey(symbol: "⌃", label: "control", held: keys.control, done: triedShortcut)
                     BigKey(symbol: "⌥", label: "option", held: keys.option, done: triedShortcut)
                     BigKey(symbol: "A", label: "", held: keys.a, done: triedShortcut)
-                    if triedShortcut {
-                        Image(systemName: "checkmark.circle.fill")
-                            .font(.system(size: 34, weight: .semibold))
-                            .foregroundStyle(.green)
-                            .padding(.leading, 8)
-                            .transition(.scale(scale: 0.4).combined(with: .opacity))
-                    }
                 }
-                .padding(.top, 30)
+                Label(triedShortcut ? "Shortcut recognized" : "Waiting for the shortcut",
+                      systemImage: triedShortcut ? "checkmark.circle.fill" : "keyboard")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(triedShortcut ? Color.green : Color.islandSecondary)
+                    .accessibilityLabel(triedShortcut ? "Shortcut recognized" : "Waiting for Control Option A")
             }
+            .frame(width: 378, height: 284)
+            .background(TourSurface(radius: 24))
         }
     }
 
-    /// How the island opens, chosen with a picture of each.
     private var opening: some View {
-        VStack(alignment: .leading, spacing: 22) {
-            VStack(alignment: .leading, spacing: 0) {
-                Eyebrow("Your way", delay: 0.05)
-                Reveal(delay: 0.1) { Headline("How should it open?", size: 52) }
-            }
+        VStack(alignment: .leading, spacing: 24) {
+            heading("How should it open?", "Choose how the island opens when you reach the top of the screen.")
             HStack(spacing: 12) {
-                ForEach(Array(OpenWith.allCases.enumerated()), id: \.element) { index, way in
-                    Reveal(delay: 0.18 + Double(index) * 0.07) {
-                        OpenWayCard(way: way, chosen: openWith == way) {
-                            withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { openWith = way }
-                        }
+                ForEach(OpenWith.allCases, id: \.self) { way in
+                    OpenWayCard(way: way, chosen: openWith == way) {
+                        withAnimation(Motion.reduced ? nil : Motion.settle) { openWith = way }
                     }
                 }
             }
-            Reveal(delay: 0.4) {
-                Text("Change it whenever you like, in Settings, Island.")
-                    .font(.system(size: 11.5)).foregroundStyle(.white.opacity(0.45))
-            }
+            Text("You can change this any time in Settings → Island.")
+                .font(.system(size: 12)).foregroundStyle(Color.islandSecondary)
         }
     }
 
     private var tryThese: some View {
-        VStack(alignment: .leading, spacing: 22) {
-            VStack(alignment: .leading, spacing: 0) {
-                Eyebrow("Four things to try", delay: 0.05)
-                Reveal(delay: 0.1) { Headline("Try these first.", size: 52) }
-            }
+        VStack(alignment: .leading, spacing: 20) {
+            heading("A few things to try.", "The island is also a shortcut to Isola's tools.")
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
-                tip(1, "Drag a file to the top of the screen", "It drops into the File Tray. Shake a file or web link as you drag for the Basket.", keys: nil)
-                tip(2, "The Ring of tools", "Capture, copy text, dictate, pick a colour, snap a window.", keys: "⌃⌥Space")
-                tip(3, "Capture and mark up", "Arrows, boxes, blur and text, then copy it or keep it.", keys: "⌃⌥⇧S")
-                tip(4, "Snap a window", "Halves with the arrows, quarters with U I J K, thirds with D F G.", keys: "⌃⌥ ←")
+                tip("tray.full", "File Tray", "Drop a file at the top of the screen. Shake a file or link as you drag for the Basket.")
+                tip("circle.grid.2x2.fill", "The Ring of tools", "Capture, copy text, dictate, pick a colour, snap a window.", keys: "⌃⌥Space")
+                tip("rectangle.dashed", "Capture and mark up", "Add arrows, boxes, blur or text, then copy or keep it.", keys: "⌃⌥⇧S")
+                tip("rectangle.split.2x1", "Snap a window", "Arrows for halves, U I J K for quarters, D F G for thirds.", keys: "⌃⌥ ←")
             }
         }
     }
 
     private var permissions: some View {
-        VStack(alignment: .leading, spacing: 22) {
-            VStack(alignment: .leading, spacing: 0) {
-                Eyebrow("Permissions", delay: 0.05)
-                Reveal(delay: 0.1) { Headline("Two switches.", size: 52) }
-                Reveal(delay: 0.16) {
-                    Text("Only for the tools that need them. Nothing you do in Isola leaves this Mac.")
-                        .font(.system(size: 14, weight: .medium)).foregroundStyle(.white.opacity(0.65))
-                        .padding(.top, 6)
-                }
-            }
+        VStack(alignment: .leading, spacing: 18) {
+            heading("Only what you need.", "These permissions are optional. Isola will work without them, but the tools below need your permission.")
             VStack(spacing: 10) {
-                permission(0, "hand.raised.fill", "Accessibility",
+                permission("hand.raised.fill", "Accessibility",
                            "Snapping windows, typing what you dictate, and Isola's own volume and brightness bars.",
                            granted: trusted) {
                     PermissionHelper.show(.accessibility)
                 }
-                permission(1, "rectangle.dashed.badge.record", "Screen Recording",
+                permission("rectangle.dashed.badge.record", "Screen Recording",
                            "Capturing part of the screen to mark it up or read its text.", granted: screen) {
                     PermissionHelper.show(.screenRecording)
                 }
             }
-            Reveal(delay: 0.4) {
-                Text("Allow opens System Settings with Isola beside it: drag it into the list and turn it on. The microphone, speech and your calendar are asked for the first time you use them.")
-                    .font(.system(size: 11.5)).foregroundStyle(.white.opacity(0.45))
-            }
+            Text("Allow opens System Settings beside Isola. Microphone, speech and calendar access are requested when you first use those features.")
+                .font(.system(size: 12)).foregroundStyle(Color.islandSecondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
     private var finish: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Eyebrow("All done", delay: 0.05)
-            Reveal(delay: 0.12) {
-                Headline("You're set.", size: 92)
-                    .foregroundStyle(LinearGradient(colors: [.white, Color(red: 1, green: 0.75, blue: 0.62)],
-                                                     startPoint: .top, endPoint: .bottom))
+        HStack(spacing: 36) {
+            VStack(alignment: .leading, spacing: 20) {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: 32, weight: .medium))
+                    .foregroundStyle(.green)
+                    .accessibilityHidden(true)
+                heading("You're set.",
+                        "Change anything in Settings, from the gear in the island or Isola's icon in the menu bar.")
             }
-            Reveal(delay: 0.24) {
-                Text("Change anything in Settings: the gear in the island, or Isola's icon in the menu bar.")
-                    .font(.system(size: 15, weight: .medium)).foregroundStyle(.white.opacity(0.7))
-                    .frame(maxWidth: 460, alignment: .leading)
-                    .padding(.top, 14)
-            }
-            Reveal(delay: 0.34) {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Make it yours")
+                    .font(.system(size: 15, weight: .semibold))
+                    .padding(.bottom, 6)
                 Toggle(isOn: $atLogin) {
-                    Text("Open Isola when I log in").font(.system(size: 13, weight: .semibold))
+                    Text("Open Isola when I log in").font(.system(size: 13, weight: .medium))
                 }
                 .toggleStyle(.switch)
                 .onChange(of: atLogin) { _, on in
                     try? on ? SMAppService.mainApp.register() : SMAppService.mainApp.unregister()
                     atLogin = SMAppService.mainApp.status == .enabled
                 }
-                .padding(.horizontal, 16).padding(.vertical, 12)
-                .background(Glass(radius: 14))
-                .padding(.top, 26)
-            }
-            if !InstallerCleanup.runningFromImage {
-                Reveal(delay: 0.4) {
+                .padding(14)
+                .background(TourSurface(radius: 16))
+                if !InstallerCleanup.runningFromImage {
                     Toggle(isOn: $trashInstaller) {
-                        Text("Move the Isola installer to the Trash").font(.system(size: 13, weight: .semibold))
+                        Text("Move the Isola installer to the Trash").font(.system(size: 13, weight: .medium))
                     }
                     .toggleStyle(.switch)
-                    .padding(.horizontal, 16).padding(.vertical, 12)
-                    .background(Glass(radius: 14))
-                    .padding(.top, 10)
+                    .padding(14)
+                    .background(TourSurface(radius: 16))
                 }
             }
+            .frame(width: 378)
         }
     }
 
-    // MARK: pieces
+    private func tip(_ symbol: String, _ title: String, _ detail: String, keys: String? = nil) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 10) {
+                Image(systemName: symbol)
+                    .font(.system(size: 17, weight: .medium))
+                    .frame(width: 28, height: 28)
+                    .accessibilityHidden(true)
+                Spacer()
+                if let keys { KeyCaps(keys) }
+            }
+            Text(title).font(.system(size: 14, weight: .semibold))
+            Text(detail)
+                .font(.system(size: 12))
+                .foregroundStyle(Color.islandSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, minHeight: 118, alignment: .topLeading)
+        .background(TourSurface(radius: 18))
+    }
 
-    private func tip(_ n: Int, _ title: String, _ text: String, keys: String?) -> some View {
-        Reveal(delay: 0.16 + Double(n) * 0.06) {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(String(format: "%02d", n))
-                        .font(.system(size: 30, weight: .black, design: .rounded))
-                        .foregroundStyle(.white.opacity(0.9))
-                    Spacer()
-                    if let keys { KeyCaps(keys).foregroundStyle(.white) }
-                }
-                Text(title).font(.system(size: 14, weight: .bold))
-                Text(text).font(.system(size: 12)).foregroundStyle(.white.opacity(0.62))
+    private func permission(_ symbol: String, _ title: String, _ detail: String, granted: Bool,
+                            ask: @escaping () -> Void) -> some View {
+        HStack(spacing: 14) {
+            Image(systemName: symbol).font(.system(size: 17, weight: .medium))
+                .frame(width: 36, height: 36)
+                .background(Circle().fill(Color.islandFill))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title).font(.system(size: 14, weight: .semibold))
+                Text(detail).font(.system(size: 12)).foregroundStyle(Color.islandSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            .padding(16)
-            .frame(maxWidth: .infinity, minHeight: 128, alignment: .topLeading)
-            .background(Glass(radius: 18))
-        }
-    }
-
-    private func permission(_ i: Int, _ symbol: String, _ title: String, _ text: String, granted: Bool,
-                            ask: @escaping () -> Void) -> some View {
-        Reveal(delay: 0.24 + Double(i) * 0.08) {
-            HStack(spacing: 14) {
-                Image(systemName: symbol).font(.system(size: 18, weight: .semibold))
-                    .frame(width: 42, height: 42)
-                    .background(Circle().fill(.white.opacity(0.12)))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.system(size: 15, weight: .bold))
-                    Text(text).font(.system(size: 12)).foregroundStyle(.white.opacity(0.62))
-                }
-                Spacer()
-                if granted {
-                    Label("Allowed", systemImage: "checkmark.circle.fill")
-                        .font(.system(size: 12, weight: .semibold)).foregroundStyle(.green)
-                        .transition(.scale.combined(with: .opacity))
-                } else {
-                    PillButton(title: "Allow", small: true, action: ask)
-                }
+            Spacer()
+            if granted {
+                Label("Allowed", systemImage: "checkmark.circle.fill")
+                    .font(.system(size: 12, weight: .semibold)).foregroundStyle(.green)
+            } else {
+                TourButton(title: "Allow", small: true, action: ask)
+                    .accessibilityLabel("Allow \(title)")
             }
-            .padding(14)
-            .background(Glass(radius: 16))
-            .animation(.spring(response: 0.4, dampingFraction: 0.8), value: granted)
         }
+        .padding(14)
+        .background(TourSurface(radius: 16))
     }
 }
 
-/// A big keyboard key, lit from above, that sinks when pressed.
+/// A native illustration: the same continuous shape and spring as the real island. Only example content is used;
+/// clicking it does not access the playing song, open other apps or change settings.
+private struct TourIslandPreview: View {
+    @State private var expanded = true
+    @AppStorage(Prefs.style) private var style: IslandStyle = .auto
+
+    private var floating: Bool {
+        if style == .floating { return true }
+        let screen = NSScreen.screens.first(where: { $0.safeAreaInsets.top > 0 }) ?? NSScreen.main
+        if let screen, AppleIsland.on(screen) { return true }
+        return style == .auto && (screen?.safeAreaInsets.top ?? 0) == 0
+    }
+
+    var body: some View {
+        VStack(spacing: 12) {
+            Button {
+                withAnimation(Motion.reduced ? nil : (expanded ? Motion.close : Motion.open)) { expanded.toggle() }
+            } label: {
+                ZStack(alignment: .top) {
+                    Rectangle().fill(Color(white: 0.23))
+                    Rectangle().fill(Color.white.opacity(0.1)).frame(height: 22)
+                        .overlay(alignment: .leading) {
+                            Image(systemName: "apple.logo").font(.system(size: 11))
+                                .padding(.leading, 14)
+                        }
+                        .overlay(alignment: .trailing) {
+                            HStack(spacing: 6) {
+                                Image(systemName: "wifi")
+                                Image(systemName: "battery.100")
+                                Text("9:41")
+                            }
+                            .font(.system(size: 9, weight: .medium))
+                            .padding(.trailing, 12)
+                        }
+                    previewIsland.padding(.top, floating ? 4 : 0)
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(expanded ? "Close the example island" : "Open the example island")
+            .accessibilityHint("Demonstrates the island without changing your settings")
+            HStack {
+                Text("Island preview")
+                    .font(.system(size: 12, weight: .semibold))
+                Spacer()
+                Text(expanded ? "Click to close" : "Click to open")
+                    .font(.system(size: 12)).foregroundStyle(Color.islandSecondary)
+            }
+        }
+        .padding(12)
+        .background(TourSurface(radius: 24))
+    }
+
+    private var previewIsland: some View {
+        let radius: CGFloat = expanded ? 26 : 13
+        let shape = IslandShape(top: floating ? radius : 0, bottom: floating ? radius : (expanded ? 26 : 12),
+                                shoulder: floating ? 0 : (expanded ? 10 : 5))
+        return ZStack(alignment: .top) {
+            VStack(spacing: 12) {
+                HStack(spacing: 8) {
+                    Image(systemName: "house.fill")
+                    Label("Media", systemImage: "music.note").padding(.horizontal, 8).padding(.vertical, 4)
+                        .background(Capsule().fill(Color.islandFillHover))
+                    Image(systemName: "tray")
+                    Image(systemName: "gearshape")
+                }
+                .font(.system(size: 10, weight: .semibold)).foregroundStyle(Color.islandSecondary)
+                .padding(3).background(Capsule().fill(Color.islandFill))
+                HStack(spacing: 10) {
+                    noteArtwork(size: 46, radius: 8)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Now Playing").font(.system(size: 12, weight: .semibold))
+                        Text("Example track").font(.system(size: 10)).foregroundStyle(Color.islandSecondary)
+                    }
+                    Spacer(minLength: 0)
+                }
+                HStack(spacing: 0) {
+                    Capsule().fill(.white).frame(width: 78)
+                    Capsule().fill(Color.islandFillHover)
+                }.frame(height: 3)
+                HStack(spacing: 26) {
+                    Image(systemName: "backward.fill")
+                    Image(systemName: "pause.fill").font(.system(size: 19))
+                    Image(systemName: "forward.fill")
+                }.font(.system(size: 14, weight: .medium))
+            }
+            .frame(width: 244)
+            .padding(.top, 12)
+            .opacity(expanded ? 1 : 0)
+
+            HStack {
+                noteArtwork(size: 18, radius: 5)
+                Spacer()
+                HStack(spacing: 2) {
+                    ForEach([5.0, 10.0, 7.0], id: \.self) { h in
+                        Capsule().fill(Color.green).frame(width: 2, height: CGFloat(h))
+                    }
+                }
+            }
+            .padding(.horizontal, 10).frame(width: 130, height: 26)
+            .opacity(expanded ? 0 : 1)
+        }
+        .frame(width: expanded ? 272 : 130, height: expanded ? 158 : 26, alignment: .top)
+        .background(shape.fill(.black))
+        .clipShape(shape)
+        .overlay {
+            shape.stroke(Color.white.opacity(0.12), lineWidth: 1)
+                .clipShape(shape)
+        }
+        .accessibilityHidden(true)
+    }
+
+    private func noteArtwork(size: CGFloat, radius: CGFloat) -> some View {
+        RoundedRectangle(cornerRadius: radius, style: .continuous)
+            .fill(Color(red: 0.38, green: 0.53, blue: 0.45))
+            .frame(width: size, height: size)
+            .overlay { Image(systemName: "music.note").font(.system(size: size * 0.43, weight: .medium)) }
+    }
+}
+
+/// Real key state is preserved; visual treatment follows the island's quiet cards (no glow).
 private struct BigKey: View {
     let symbol: String
     let label: String
-    /// The real key is down right now.
     let held: Bool
-    /// The shortcut worked: the keys glow green.
     let done: Bool
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
         ZStack(alignment: .bottomLeading) {
-            shape.fill(Color(white: 0.06)).offset(y: 6)
-            shape.fill(LinearGradient(colors: held ? [Color(white: 0.22), Color(white: 0.13)]
-                                                   : [Color(white: 0.28), Color(white: 0.17)],
-                                      startPoint: .top, endPoint: .bottom))
-                .overlay(shape.stroke(.white.opacity(held ? 0.4 : 0.22), lineWidth: 1))
+            shape.fill(Color(white: 0.06)).offset(y: 4)
+            shape.fill(held ? Color.islandFillHover : Color.islandFill)
+                .overlay(shape.strokeBorder(done ? Color.green.opacity(0.75) : Color.white.opacity(held ? 0.35 : 0.18), lineWidth: 1))
                 .overlay(alignment: .topTrailing) {
-                    Text(symbol).font(.system(size: 30, weight: .semibold, design: .rounded)).padding(14)
+                    Text(symbol).font(.system(size: 27, weight: .medium)).padding(12)
                 }
                 .overlay(alignment: .bottomLeading) {
-                    Text(label).font(.system(size: 12, weight: .medium)).foregroundStyle(.white.opacity(0.7)).padding(12)
+                    Text(label).font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(Color.islandSecondary).padding(10)
                 }
-                .offset(y: held ? 5 : 0)
-                .shadow(color: done ? .green.opacity(0.35) : (held ? .white.opacity(0.18) : .clear), radius: 18)
+                .offset(y: held && !Motion.reduced ? 4 : 0)
         }
-        .frame(width: label.isEmpty ? 92 : 118, height: 92)
-        .animation(.spring(response: held ? 0.1 : 0.22, dampingFraction: held ? 0.9 : 0.55), value: held)
-        .animation(.easeOut(duration: 0.3), value: done)
+        .frame(width: label.isEmpty ? 76 : 94, height: 76)
+        .animation(Motion.reduced ? nil : Motion.touch, value: held)
+        .accessibilityLabel(label.isEmpty ? symbol : label)
+        .accessibilityValue(held ? "Pressed" : "Released")
     }
 }
 
@@ -543,43 +618,49 @@ enum InstallerCleanup {
     }
 }
 
-/// One way to open the island, as a card with a small moving picture of it.
+
+/// A choice drawn with the real island outline. No repeating animation, and a visible check and selected trait.
 private struct OpenWayCard: View {
     let way: OpenWith
     let chosen: Bool
     let choose: () -> Void
-    @State private var phase = false
+    @State private var hovering = false
+
+    private var open: Bool { chosen || hovering }
 
     var body: some View {
         Button(action: choose) {
             VStack(alignment: .leading, spacing: 12) {
                 ZStack(alignment: .top) {
-                    RoundedRectangle(cornerRadius: 12, style: .continuous).fill(.white.opacity(0.06))
-                    Capsule().fill(.black)
-                        .frame(width: phase ? 120 : 64, height: phase ? 40 : 16)
-                        .overlay(Capsule().stroke(.white.opacity(0.18), lineWidth: 0.5))
-                        .padding(.top, 8)
+                    RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color(white: 0.23))
+                    let shape = IslandShape(top: 0, bottom: open ? 16 : 8, shoulder: open ? 8 : 4)
+                    shape.fill(Color.black)
+                        .frame(width: open ? 116 : 64, height: open ? 40 : 16)
+                        .overlay { shape.stroke(Color.white.opacity(0.12), lineWidth: 1).clipShape(shape) }
                     Image(systemName: pointer)
-                        .font(.system(size: 18, weight: .semibold))
-                        .offset(x: phase ? 6 : 34, y: phase ? 26 : 62)
+                        .font(.system(size: 18, weight: .medium))
+                        .offset(x: open ? 10 : 34, y: open ? 30 : 56)
                 }
-                .frame(height: 96)
-                .clipped()
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.system(size: 15, weight: .bold))
-                    Text(detail).font(.system(size: 11.5)).foregroundStyle(.white.opacity(0.6))
+                .frame(height: 86)
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                HStack {
+                    Text(title).font(.system(size: 14, weight: .semibold))
+                    Spacer()
+                    Image(systemName: chosen ? "checkmark.circle.fill" : "circle")
+                        .foregroundStyle(chosen ? Color.white : Color.islandSecondary)
+                        .accessibilityHidden(true)
                 }
+                Text(detail).font(.system(size: 12)).foregroundStyle(Color.islandSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .padding(12)
-            .background(Glass(radius: 18))
-            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(chosen ? Color.white : .clear, lineWidth: 2))
-            .scaleEffect(chosen ? 1.02 : 1)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(TourSurface(radius: 18, selected: chosen))
+            .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
-        .buttonStyle(.plain)
-        .onAppear {
-            withAnimation(.easeInOut(duration: 1.4).repeatForever(autoreverses: true).delay(0.4)) { phase = true }
-        }
+        .buttonStyle(.pressCard)
+        .onHover { inside in withAnimation(Motion.reduced ? nil : Motion.touch) { hovering = inside } }
+        .accessibilityAddTraits(chosen ? .isSelected : [])
     }
 
     private var title: String {
@@ -607,176 +688,36 @@ private struct OpenWayCard: View {
     }
 }
 
-/// Heavy display type, tight as a poster's.
-private struct Headline: View {
-    let text: String
-    let size: CGFloat
-    init(_ text: String, size: CGFloat) { self.text = text; self.size = size }
-    var body: some View {
-        Text(text)
-            .font(.system(size: size, weight: .black))
-            .tracking(-size * 0.035)
-            .lineLimit(1)
-            .minimumScaleFactor(0.6)
-            .shadow(color: .black.opacity(0.18), radius: 20, y: 8)
-    }
-}
-
-/// The small label over a headline: spaced capitals, set in mono.
-private struct Eyebrow: View {
-    let text: String
-    let delay: Double
-    init(_ text: String, delay: Double) { self.text = text; self.delay = delay }
-    var body: some View {
-        Reveal(delay: delay) {
-            HStack(spacing: 8) {
-                Capsule().fill(.white).frame(width: 18, height: 2)
-                Text(text.uppercased())
-                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                    .tracking(2.4)
-            }
-            .foregroundStyle(.white.opacity(0.8))
-            .padding(.bottom, 10)
-        }
-    }
-}
-
-/// Comes in once, a beat after the page: up a little, out of a blur, into focus.
-private struct Reveal<Content: View>: View {
-    let delay: Double
-    @ViewBuilder let content: Content
-    @State private var shown = false
-    var body: some View {
-        content
-            .opacity(shown ? 1 : 0)
-            .offset(y: shown ? 0 : 18)
-            .blur(radius: shown ? 0 : 10)
-            .onAppear { withAnimation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.9).delay(delay)) { shown = true } }
-    }
-}
-
-/// Frosted glass with a hairline edge, lighter at the top as if lit from above.
-private struct Glass: View {
+private struct TourSurface: View {
     let radius: CGFloat
+    var selected = false
+    @Environment(\.colorSchemeContrast) private var contrast
+
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        shape.fill(.ultraThinMaterial)
-            .overlay(shape.fill(LinearGradient(colors: [.white.opacity(0.10), .white.opacity(0.02)], startPoint: .top, endPoint: .bottom)))
-            .overlay(shape.stroke(LinearGradient(colors: [.white.opacity(0.35), .white.opacity(0.06)], startPoint: .top, endPoint: .bottom), lineWidth: 0.8))
+        RoundedRectangle(cornerRadius: radius, style: .continuous)
+            .fill(selected ? Color.islandFillHover : Color.islandFill)
+            .overlay {
+                RoundedRectangle(cornerRadius: radius, style: .continuous)
+                    .strokeBorder(.white.opacity(selected ? 0.85 : contrast == .increased ? 0.35 : 0.1),
+                                  lineWidth: selected ? 1.5 : 1)
+            }
     }
 }
 
-/// White capsule, black type: the one thing on the page to press. It gives a little under the pointer.
-private struct PillButton: View {
+private struct TourButton: View {
     let title: String
     var small = false
     let action: () -> Void
-    @State private var hovering = false
-    @State private var pressed = false
+
     var body: some View {
         Button(action: action) {
             Text(title)
-                .font(.system(size: small ? 12 : 14, weight: .bold))
+                .font(.system(size: small ? 12 : 14, weight: .semibold))
                 .foregroundStyle(.black)
-                .padding(.horizontal, small ? 16 : 24)
-                .frame(height: small ? 30 : 40)
+                .padding(.horizontal, small ? 14 : 22)
+                .frame(height: small ? 30 : 38)
                 .background(Capsule().fill(.white))
-                .shadow(color: .white.opacity(hovering ? 0.35 : 0), radius: 16)
-                .scaleEffect(pressed ? 0.95 : hovering ? 1.03 : 1)
         }
-        .buttonStyle(.plain)
-        .onHover { inside in withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) { hovering = inside } }
-        .simultaneousGesture(DragGesture(minimumDistance: 0)
-            .onChanged { _ in withAnimation(.easeOut(duration: 0.1)) { pressed = true } }
-            .onEnded { _ in withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) { pressed = false } })
+        .buttonStyle(.pressCard)
     }
-}
-
-private struct BlurModifier: ViewModifier {
-    let radius: CGFloat
-    func body(content: Content) -> some View { content.blur(radius: radius) }
-}
-
-extension AnyTransition {
-    /// Out of focus as it comes and goes.
-    static var blurIn: AnyTransition {
-        .modifier(active: BlurModifier(radius: 14), identity: BlurModifier(radius: 0))
-    }
-}
-
-/// A film from the app's resources, playing on a loop with no sound, filling its frame.
-/// A page's picture, filling the window, drifting a little closer while it is shown. Without the file it is the
-/// frosted film, as the pages had before.
-private struct TourPicture: View {
-    let name: String
-    @State private var near = false
-
-    var body: some View {
-        if let url = Bundle.main.url(forResource: name, withExtension: "jpg"), let image = NSImage(contentsOf: url) {
-            Image(nsImage: image)
-                .resizable()
-                .aspectRatio(contentMode: .fill)
-                .scaleEffect(near ? 1.045 : 1.0)
-                .clipped()
-                .onAppear { withAnimation(.easeOut(duration: 14)) { near = true } }
-        } else {
-            Rectangle().fill(.ultraThinMaterial)
-        }
-    }
-}
-
-struct LoopingVideo: NSViewRepresentable {
-    let name: String
-    var playing = true
-
-    final class PlayerView: NSView {
-        private let player = AVQueuePlayer()
-        private var looper: AVPlayerLooper?
-        private let layerOfPlayer = AVPlayerLayer()
-
-        init(url: URL?) {
-            super.init(frame: .zero)
-            wantsLayer = true
-            layer = CALayer()
-            layer?.backgroundColor = NSColor.black.cgColor
-            layerOfPlayer.player = player
-            layerOfPlayer.videoGravity = .resizeAspectFill
-            layer?.addSublayer(layerOfPlayer)
-            player.isMuted = true
-            player.preventsDisplaySleepDuringVideoPlayback = false
-            if let url {
-                looper = AVPlayerLooper(player: player, templateItem: AVPlayerItem(url: url))
-            }
-        }
-
-        required init?(coder: NSCoder) { nil }
-
-        override func layout() {
-            super.layout()
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            layerOfPlayer.frame = bounds
-            CATransaction.commit()
-        }
-
-        var playing = true {
-            didSet { if playing != oldValue { apply() } }
-        }
-
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            apply()
-        }
-
-        /// Plays while it is wanted and on screen; otherwise holds the frame it is on.
-        private func apply() {
-            playing && window != nil ? player.play() : player.pause()
-        }
-    }
-
-    func makeNSView(context: Context) -> PlayerView {
-        PlayerView(url: Bundle.main.url(forResource: name, withExtension: "mp4"))
-    }
-
-    func updateNSView(_ view: PlayerView, context: Context) { view.playing = playing }
 }
