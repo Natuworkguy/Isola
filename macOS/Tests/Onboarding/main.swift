@@ -45,8 +45,8 @@ func checkMediaExclusions() {
     let prefs = UserDefaults(suiteName: suite)!
     defer { prefs.removePersistentDomain(forName: suite) }
     let monitor = NowPlayingMonitor(preferences: prefs, discoverSystemPlayers: false)
-    func info(_ id: String, source: String = "") -> MediaInfo {
-        MediaInfo(bundleID: id, title: "Sample track", artist: "Sample artist", isPlaying: true,
+    func info(_ id: String, source: String = "", playing: Bool = true, title: String = "Sample track") -> MediaInfo {
+        MediaInfo(bundleID: id, title: title, artist: "Sample artist", isPlaying: playing,
                   duration: 60, elapsed: 1, timestamp: Date(), rate: 1, artworkData: nil, source: source)
     }
     monitor.apply(info("app.portal.ios.v1"))
@@ -55,7 +55,13 @@ func checkMediaExclusions() {
     precondition(!monitor.hasTrack && monitor.title.isEmpty)
     monitor.apply(info("com.example.player"))
     precondition(monitor.hasTrack && monitor.shownBundleID == "com.example.player")
+    precondition(monitor.playingMediaApps.map(\.id) == ["com.example.player"])
+    monitor.apply(info("com.example.player", playing: false))
+    precondition(monitor.playingMediaApps.isEmpty)
+    monitor.apply(info("com.example.player"))
+    precondition(monitor.playingMediaApps.map(\.id) == ["com.example.player"])
     monitor.hideMedia("com.example.player", name: "Example")
+    precondition(monitor.playingMediaApps.isEmpty)
     precondition(!monitor.hasTrack && !monitor.isPlaying && monitor.title.isEmpty && monitor.artwork == nil)
     monitor.apply(info("com.example.player.helper"))
     precondition(!monitor.hasTrack)
@@ -68,6 +74,20 @@ func checkMediaExclusions() {
     precondition(NowPlayingMonitor(preferences: prefs, discoverSystemPlayers: false).hiddenMediaApps.isEmpty)
     monitor.hideMedia("app.portal.ios.v1")
     precondition(!monitor.hasTrack)
+    precondition(monitor.playingMediaApps.isEmpty)
+
+    // The selection is the union of the primary and active cards, not paused linked players.
+    let local = info("com.example.local", title: "Local")
+    let active = info("link:active", title: "Active")
+    let paused = info("link:paused", playing: false, title: "Paused")
+    monitor.setLinked(LinkedPlayer(info: active, name: "Active", place: "", icon: nil,
+                                  canSeek: true, hasNext: true, hasPrevious: true, perform: { _ in }), id: active.bundleID)
+    monitor.setLinked(LinkedPlayer(info: paused, name: "Paused", place: "", icon: nil,
+                                  canSeek: true, hasNext: true, hasPrevious: true, perform: { _ in }), id: paused.bundleID)
+    monitor.apply(local)
+    precondition(Set(monitor.playingMediaApps.map(\.id)) == Set(["com.example.local", "link:active"]))
+    monitor.hideMedia("link:active")
+    precondition(monitor.playingMediaApps.map(\.id) == ["com.example.local"])
     print("Media exclusion check: Portal, helpers, arbitrary apps, hide/show and persisted opt-in")
 }
 

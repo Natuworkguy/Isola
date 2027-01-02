@@ -760,10 +760,15 @@ struct MediaExclusionRows: View {
             HStack {
                 Button("Hide an app…", action: choose)
                     .buttonStyle(.bordered)
-                if !monitor.isHidden(MediaVisibility.portal.id) {
-                    Button("Hide Portal") { monitor.hideMedia(MediaVisibility.portal.id, name: "Portal") }
-                        .buttonStyle(.bordered)
+                Menu("Hide currently playing…") {
+                    ForEach(monitor.playingMediaApps) { app in
+                        Button(app.name) {
+                            monitor.hideMedia(app.id, name: app.name)
+                        }
+                    }
                 }
+                .disabled(monitor.playingMediaApps.isEmpty)
+                .help(monitor.playingMediaApps.isEmpty ? "No visible apps are playing media" : "Hide a currently playing app from Isola")
             }
             if let error { Text(error).font(.caption).foregroundStyle(.red) }
         }

@@ -57,7 +57,7 @@ enum SettingsIndex {
             .init(title: "Show the words of the song as it plays", page: .island, section: "Media",
                   keywords: "lyrics words song music karaoke"),
             .init(title: "Hidden media apps", page: .island, section: "Media",
-                  keywords: "Portal exclude ambient hide now playing closed island playback apps"),
+                  keywords: "Portal exclude ambient hide currently playing media closed island playback apps"),
             .init(title: "Show what Flash plays", page: .island, section: "Flash",
                   keywords: "flash music bot speakers airplay media player now playing"),
             .init(title: "Pair with Flash", page: .island, section: "Flash",

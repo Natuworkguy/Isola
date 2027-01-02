@@ -106,6 +106,21 @@ final class NowPlayingMonitor: ObservableObject {
     /// The linked player on screen, if it is one.
     fileprivate var shownLink: LinkedPlayer? { shown.flatMap { linked[$0.bundleID] } }
 
+    /// The live app choices for the media visibility settings. The primary
+    /// card is represented separately when there is just one player.
+    /// Hidden and paused apps never become choices, and aliases are deduplicated.
+    var playingMediaApps: [HiddenMediaApp] {
+        var choices: [HiddenMediaApp] = []
+        if hasTrack, isPlaying, let id = shownBundleID,
+           !isHidden(id), shown.map({ isHidden($0) }) != true {
+            choices = MediaVisibility.adding(id, name: sourceName, to: choices)
+        }
+        for player in players where player.isPlaying && !isHidden(player.info) {
+            choices = MediaVisibility.adding(player.id, name: player.name, to: choices)
+        }
+        return choices
+    }
+
     func isHidden(_ bundleID: String) -> Bool {
         MediaVisibility.isHidden(bundleID, from: hiddenMediaApps)
     }
