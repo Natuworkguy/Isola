@@ -35,6 +35,10 @@ jobs:
         run: |
           swiftc macOS/Sources/Isola/AirPodsLogic.swift macOS/Tests/AirPodsLogic/main.swift -o /tmp/isola-airpods-tests
           /tmp/isola-airpods-tests
+      - name: Check Bluetooth arrival deduplication
+        run: |
+          swiftc macOS/Sources/Isola/BluetoothArrivalLogic.swift macOS/Tests/BluetoothArrivalLogic/main.swift -o /tmp/isola-bt-arrival-tests
+          /tmp/isola-bt-arrival-tests
       - name: Build Isola.app
         env:
           UNIVERSAL: "1"
