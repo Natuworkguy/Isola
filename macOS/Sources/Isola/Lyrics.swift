@@ -35,7 +35,7 @@ final class Lyrics: ObservableObject {
 
     private func update(title: String, artist: String, duration: Double, position: Double) {
         guard UserDefaults.standard.bool(forKey: Prefs.lyrics), !title.isEmpty else {
-            if !lines.isEmpty || !current.isEmpty { clear() }
+            if !key.isEmpty || !lines.isEmpty || !current.isEmpty { key = ""; clear() }
             return
         }
         let wanted = "\(artist)|\(title)"

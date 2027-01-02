@@ -6,6 +6,7 @@ import SwiftUI
 @MainActor
 func smoke() throws {
     _ = NSApplication.shared
+    checkMediaExclusions()
     let directory = URL(fileURLWithPath: CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "/tmp/isola-onboarding")
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     for step in 0..<6 {
@@ -35,6 +36,39 @@ func smoke() throws {
         try png.write(to: directory.appendingPathComponent("Step-\(step + 1).png"))
         print("Welcome step \(step + 1): 860 × 580, dark canvas with visible content")
     }
+}
+
+// Inject media reports without discovering any real player or controlling audio.
+@MainActor
+func checkMediaExclusions() {
+    let suite = "isola-media-test-\(UUID().uuidString)"
+    let prefs = UserDefaults(suiteName: suite)!
+    defer { prefs.removePersistentDomain(forName: suite) }
+    let monitor = NowPlayingMonitor(preferences: prefs, discoverSystemPlayers: false)
+    func info(_ id: String, source: String = "") -> MediaInfo {
+        MediaInfo(bundleID: id, title: "Sample track", artist: "Sample artist", isPlaying: true,
+                  duration: 60, elapsed: 1, timestamp: Date(), rate: 1, artworkData: nil, source: source)
+    }
+    monitor.apply(info("app.portal.ios.v1"))
+    precondition(!monitor.hasTrack && !monitor.isPlaying && monitor.players.isEmpty && monitor.title.isEmpty)
+    monitor.apply(info("com.example.player", source: "maccatalyst.app.portal.ios.v1"))
+    precondition(!monitor.hasTrack && monitor.title.isEmpty)
+    monitor.apply(info("com.example.player"))
+    precondition(monitor.hasTrack && monitor.shownBundleID == "com.example.player")
+    monitor.hideMedia("com.example.player", name: "Example")
+    precondition(!monitor.hasTrack && !monitor.isPlaying && monitor.title.isEmpty && monitor.artwork == nil)
+    monitor.apply(info("com.example.player.helper"))
+    precondition(!monitor.hasTrack)
+    monitor.showMedia("com.example.player")
+    precondition(monitor.hasTrack)
+    monitor.apply(info("app.portal.ios.v1"))
+    precondition(!monitor.hasTrack)
+    monitor.showMedia(MediaVisibility.portal.id)
+    precondition(monitor.hasTrack && monitor.shownBundleID == "app.portal.ios.v1")
+    precondition(NowPlayingMonitor(preferences: prefs, discoverSystemPlayers: false).hiddenMediaApps.isEmpty)
+    monitor.hideMedia("app.portal.ios.v1")
+    precondition(!monitor.hasTrack)
+    print("Media exclusion check: Portal, helpers, arbitrary apps, hide/show and persisted opt-in")
 }
 
 try MainActor.assumeIsolated { try smoke() }

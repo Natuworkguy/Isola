@@ -127,6 +127,18 @@ final class NotchController {
             .sink { [weak self] playing in self?.showMedia(playing) }
             .store(in: &cancellables)
 
+        // A hidden source should leave immediately, not linger for the
+        // normal paused-media grace period. Visible players stay alone.
+        state.nowPlaying.$hiddenMediaApps.dropFirst()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                guard let self else { return }
+                self.mediaLeaving?.cancel()
+                self.state.mediaShown = self.state.nowPlaying.hasTrack && self.state.nowPlaying.isPlaying
+                self.fit()
+            }
+            .store(in: &cancellables)
+
         state.$mediaShown.combineLatest(state.$activities, state.$privacy)
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _, _, _ in self?.fit() }

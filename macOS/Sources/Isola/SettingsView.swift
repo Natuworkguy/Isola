@@ -2,6 +2,7 @@ import AppKit
 import ApplicationServices
 import ServiceManagement
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// The pages of Settings, down the sidebar as in System Settings: each with its own coloured icon.
 enum SettingsPage: String, CaseIterable, Identifiable {
@@ -722,6 +723,7 @@ struct OpeningSettings: View {
                 Toggle("Show the words of the song as it plays", isOn: $lyrics).setting("Show the words of the song as it plays")
                 Text("The line being sung shows under the artist. Isola asks LRCLIB, a free lyrics library, for the song's words, sending only its title, artist and length.")
                     .font(.caption).foregroundStyle(.secondary)
+                MediaExclusionRows(monitor: AppState.shared.nowPlaying)
             }
 
             FlashSettings()
@@ -732,6 +734,60 @@ struct OpeningSettings: View {
 
         }
         .formStyle(.grouped)
+    }
+}
+
+struct MediaExclusionRows: View {
+    @ObservedObject var monitor: NowPlayingMonitor
+    @State private var error: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            Text("Hidden media apps")
+                .font(.subheadline.weight(.semibold))
+                .setting("Hidden media apps")
+            Text("These apps never appear in Now Playing or the closed island. Their audio continues normally.")
+                .font(.caption).foregroundStyle(.secondary)
+            ForEach(monitor.hiddenMediaApps) { app in
+                HStack {
+                    Text(app.name)
+                    Spacer()
+                    Button("Show") { monitor.showMedia(app.id) }
+                        .buttonStyle(.bordered)
+                        .help("Show media from \(app.name) in Isola again")
+                }
+            }
+            HStack {
+                Button("Hide an app…", action: choose)
+                    .buttonStyle(.bordered)
+                if !monitor.isHidden(MediaVisibility.portal.id) {
+                    Button("Hide Portal") { monitor.hideMedia(MediaVisibility.portal.id, name: "Portal") }
+                        .buttonStyle(.bordered)
+                }
+            }
+            if let error { Text(error).font(.caption).foregroundStyle(.red) }
+        }
+    }
+
+    private func choose() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.treatsFilePackagesAsDirectories = false
+        panel.allowedContentTypes = [.applicationBundle]
+        panel.allowsMultipleSelection = false
+        panel.directoryURL = URL(fileURLWithPath: "/Applications")
+        panel.prompt = "Hide"
+        guard panel.runModal() == .OK else { return }
+        guard let url = panel.url, let bundle = Bundle(url: url), let id = bundle.bundleIdentifier else {
+            error = "Choose an installed application."
+            return
+        }
+        error = nil
+        let name = bundle.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String
+            ?? bundle.object(forInfoDictionaryKey: "CFBundleName") as? String
+            ?? url.deletingPathExtension().lastPathComponent
+        monitor.hideMedia(id, name: name)
     }
 }
 

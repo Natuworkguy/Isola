@@ -39,6 +39,10 @@ jobs:
         run: |
           swiftc macOS/Sources/Isola/BluetoothArrivalLogic.swift macOS/Tests/BluetoothArrivalLogic/main.swift -o /tmp/isola-bt-arrival-tests
           /tmp/isola-bt-arrival-tests
+      - name: Check media exclusions
+        run: |
+          swiftc macOS/Sources/Isola/MediaVisibility.swift macOS/Tests/MediaVisibility/main.swift -o /tmp/isola-media-tests
+          /tmp/isola-media-tests
       - name: Render native welcome tour snapshots
         run: |
           sources=()

@@ -1,4 +1,5 @@
 import SwiftUI
+import Combine
 
 /// What the island is showing. Its shape moves from one to the next, and the content changes over inside it.
 private enum Stage: Equatable {
@@ -58,6 +59,7 @@ struct IslandView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .onChange(of: state.meltTrigger) { melt() }
         .onChange(of: state.isExpanded) { _, open in flight.fly(opening: open, state: state) }
+        .onReceive(state.nowPlaying.$hiddenMediaApps.dropFirst()) { _ in flight.cancel(state) }
     }
 
     /// The size it is at rest, give or take the pointer: it swells a little as the pointer arrives, and follows the
@@ -306,6 +308,8 @@ final class ArtFlight: ObservableObject {
             }
         }
     }
+
+    func cancel(_ state: AppState) { land(state) }
 
     private func land(_ state: AppState = .shared) {
         trip += 1

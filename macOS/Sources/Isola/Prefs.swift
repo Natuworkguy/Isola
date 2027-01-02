@@ -29,6 +29,7 @@ enum Prefs {
     static let airPodsAudioRoute = "live.airPodsAudioRoute"
     static let hideInFullScreen = "island.hideInFullScreen"
     static let lyrics = "media.lyrics"
+    static let hiddenMediaApps = "media.hiddenApps"
     static let rumbleMedia = "controller.mediaRumble"
     static let rumbleAllMedia = "controller.allMedia"
     static let rumbleSkipDocked = "controller.skipDocked"
@@ -123,6 +124,7 @@ enum Prefs {
             airPodsAudioRoute: true,
             hideInFullScreen: true,
             lyrics: false,
+            hiddenMediaApps: MediaVisibility.encode(MediaVisibility.defaults),
             rumbleMedia: false,
             rumbleAllMedia: false,
             rumbleSkipDocked: true,

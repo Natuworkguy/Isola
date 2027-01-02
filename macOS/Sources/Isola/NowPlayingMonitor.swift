@@ -46,6 +46,15 @@ struct LinkedPlayer {
 }
 
 final class NowPlayingMonitor: ObservableObject {
+    @Published private(set) var hiddenMediaApps: [HiddenMediaApp]
+    private let preferences: UserDefaults
+    private let discoverSystemPlayers: Bool
+
+    init(preferences: UserDefaults = .standard, discoverSystemPlayers: Bool = true) {
+        self.preferences = preferences
+        self.discoverSystemPlayers = discoverSystemPlayers
+        hiddenMediaApps = MediaVisibility.decode(preferences.string(forKey: Prefs.hiddenMediaApps))
+    }
     @Published private(set) var title = ""
     @Published private(set) var artist = ""
     @Published private(set) var isPlaying = false
@@ -74,7 +83,7 @@ final class NowPlayingMonitor: ObservableObject {
     /// What is on screen: the latest report, or a background player standing in for it.
     fileprivate var shown: MediaInfo?
     /// The app the card is showing (for Safari's own controls under it).
-    var shownBundleID: String? { shown?.bundleID }
+    var shownBundleID: String? { hasTrack ? (shown?.bundleID ?? scriptApp?.bundleID) : nil }
     /// The last report from each app that was playing when it was last heard from.
     private var remembered: [String: MediaInfo] = [:]
     /// Everything else making sound that macOS doesn't report: Music and Spotify as they say they are (asked every
@@ -97,7 +106,36 @@ final class NowPlayingMonitor: ObservableObject {
     /// The linked player on screen, if it is one.
     fileprivate var shownLink: LinkedPlayer? { shown.flatMap { linked[$0.bundleID] } }
 
+    func isHidden(_ bundleID: String) -> Bool {
+        MediaVisibility.isHidden(bundleID, from: hiddenMediaApps)
+    }
+
+    private func isHidden(_ info: MediaInfo) -> Bool {
+        isHidden(info.bundleID) || (!info.source.isEmpty && isHidden(info.source))
+    }
+
+    func hideMedia(_ bundleID: String, name: String? = nil) {
+        changeExclusions(MediaVisibility.adding(bundleID, name: name ?? appIdentity(bundleID).name, to: hiddenMediaApps))
+    }
+
+    func showMedia(_ bundleID: String) {
+        changeExclusions(MediaVisibility.removing(bundleID, from: hiddenMediaApps))
+    }
+
+    private func changeExclusions(_ list: [HiddenMediaApp]) {
+        guard list != hiddenMediaApps else { return }
+        hiddenMediaApps = list
+        preferences.set(MediaVisibility.encode(list), forKey: Prefs.hiddenMediaApps)
+        remembered = remembered.filter { !isHidden($0.value) }
+        others = others.filter { !isHidden($0.info) }
+        artworkCache = artworkCache.filter { !isHidden($0.key) }
+        scriptCovers = scriptCovers.filter { !isHidden($0.key) }
+        if shown.map({ isHidden($0) }) == true || shownBundleID.map({ isHidden($0) }) == true { clearShown() }
+        if usingRemote || latest != nil { refreshBackground() } else { pollScripts() }
+    }
+
     func start() {
+        hiddenMediaApps = MediaVisibility.decode(preferences.string(forKey: Prefs.hiddenMediaApps))
         startScripts()
 
         NotificationCenter.default.addObserver(forName: .isolaTrimMemory, object: nil, queue: .main) { [weak self] _ in
@@ -149,7 +187,7 @@ final class NowPlayingMonitor: ObservableObject {
     }
 
     func togglePlayPause() {
-        guard !isBackground else { return }
+        guard hasTrack, !isBackground, let id = shownBundleID, !isHidden(id), shown.map({ isHidden($0) }) != true else { return }
         let target = !isPlaying
         holdUntil = Date().addingTimeInterval(1.5)
         withAnimation(.snappy(duration: 0.25)) { isPlaying = target }
@@ -161,7 +199,7 @@ final class NowPlayingMonitor: ObservableObject {
     }
 
     func next() {
-        guard !isBackground, canNext else { return }
+        guard hasTrack, !isBackground, canNext, let id = shownBundleID, !isHidden(id), shown.map({ isHidden($0) }) != true else { return }
         position = 0
         if let link = shownLink {
             link.perform(.next)
@@ -171,7 +209,7 @@ final class NowPlayingMonitor: ObservableObject {
     }
 
     func previous() {
-        guard !isBackground, canPrevious else { return }
+        guard hasTrack, !isBackground, canPrevious, let id = shownBundleID, !isHidden(id), shown.map({ isHidden($0) }) != true else { return }
         position = 0
         if let link = shownLink {
             link.perform(.previous)
@@ -182,6 +220,7 @@ final class NowPlayingMonitor: ObservableObject {
 
     /// A command from the Media tab's list. Only the app macOS reports can take one; any other is brought forward.
     func perform(_ command: Command, on player: NowPlayer) {
+        guard !isHidden(player.info) else { return }
         if let link = linked[player.id] {
             switch command {
             case .playPause: link.perform(player.isPlaying ? .pause : .play)
@@ -199,15 +238,27 @@ final class NowPlayingMonitor: ObservableObject {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in self?.refreshBackground() }
             return
         }
-        send(command)
+        // The system command addresses only its currently reported app.
+        if usingRemote {
+            guard let latest, latest.bundleID == player.id, !isHidden(latest) else { return }
+            remote?.send(command.code)
+        } else {
+            scriptCommand(command.verb)
+        }
     }
 
     func reveal(_ player: NowPlayer) {
+        guard !isHidden(player.info) else { return }
         _ = NSRunningApplication.runningApplications(withBundleIdentifier: player.id).first?.activate()
     }
 
     private func send(_ command: Command) {
-        if usingRemote {
+        guard let id = shownBundleID, !isHidden(id) else { return }
+        if usingRemote, let app = PlayerApp(bundle: id), latest?.bundleID != id {
+            _ = runScript("tell application \"\(app.rawValue)\" to \(command.verb)")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in self?.refreshBackground() }
+        } else if usingRemote {
+            guard let latest, latest.bundleID == id, !isHidden(latest) else { return }
             remote?.send(command.code)
         } else {
             scriptCommand(command.verb)
@@ -215,7 +266,7 @@ final class NowPlayingMonitor: ObservableObject {
     }
 
     func seek(to seconds: Double) {
-        guard !isBackground, canSeek else { return }
+        guard hasTrack, !isBackground, canSeek, let id = shownBundleID, !isHidden(id), shown.map({ isHidden($0) }) != true else { return }
         let target = max(0, min(seconds, duration))
         position = target
         if var link = shownLink {
@@ -226,7 +277,10 @@ final class NowPlayingMonitor: ObservableObject {
             link.perform(.seek(target))
             return
         }
-        if usingRemote {
+        if usingRemote, let app = PlayerApp(bundle: id), latest?.bundleID != id {
+            _ = runScript("tell application \"\(app.rawValue)\" to set player position to \(Int(target))")
+        } else if usingRemote {
+            guard latest?.bundleID == id, latest.map({ isHidden($0) }) == false else { return }
             latest?.elapsed = target
             latest?.timestamp = Date()
             shown = latest
@@ -262,7 +316,7 @@ final class NowPlayingMonitor: ObservableObject {
 
     /// The linked player to show first: one playing, else the one heard from last.
     private func bestLink() -> LinkedPlayer? {
-        linked.values.max { a, b in
+        linked.values.filter { !isHidden($0.info) }.max { a, b in
             a.info.isPlaying != b.info.isPlaying ? b.info.isPlaying : a.info.timestamp < b.info.timestamp
         }
     }
@@ -284,7 +338,7 @@ final class NowPlayingMonitor: ObservableObject {
         return info.duration > 0 ? min(max(value, 0), info.duration) : max(value, 0)
     }
 
-    private func apply(_ info: MediaInfo?) {
+    func apply(_ info: MediaInfo?) {
         latest = info
         if let info {
             // One process plays one thing. A web page's first report can name WebKit's helper (com.apple.WebKit.GPU)
@@ -293,7 +347,7 @@ final class NowPlayingMonitor: ObservableObject {
             for (key, entry) in remembered where key != info.bundleID && entry.isSameSource(as: info) {
                 remembered.removeValue(forKey: key)
             }
-            if info.isPlaying {
+            if info.isPlaying && !isHidden(info) {
                 remembered[info.bundleID] = info
             } else {
                 remembered.removeValue(forKey: info.bundleID)
@@ -312,7 +366,7 @@ final class NowPlayingMonitor: ObservableObject {
         for (bundle, info) in remembered where hasQuit(info) {
             remembered.removeValue(forKey: bundle)
         }
-        let candidates = remembered.values.filter { $0.bundleID != latest?.bundleID }
+        let candidates = remembered.values.filter { $0.bundleID != latest?.bundleID && !isHidden($0) }
         guard !candidates.isEmpty else { return [] }
         let playing = AudioActivity.playingBundleIDs()
         return candidates
@@ -326,11 +380,11 @@ final class NowPlayingMonitor: ObservableObject {
     }
 
     private func refreshBackground() {
-        let background = backgroundPlayers().filter { !echoesLink($0) }
-        others = otherPlayers(skipping: Set(background.map(\.bundleID)))
+        let background = discoverSystemPlayers ? backgroundPlayers().filter { !echoesLink($0) } : []
+        others = discoverSystemPlayers ? otherPlayers(skipping: Set(background.map(\.bundleID))) : []
         let link = bestLink()
         // The Mac's own report of what a link plays (Flash playing on this Mac) is the link, with its controls.
-        let own = latest.flatMap { echoesLink($0) ? nil : $0 }
+        let own = latest.flatMap { echoesLink($0) || isHidden($0) ? nil : $0 }
         if let link, link.info.isPlaying, own?.isPlaying != true {
             show(link.info, background: false)
         } else if own?.isPlaying != true, let first = background.first {
@@ -339,12 +393,11 @@ final class NowPlayingMonitor: ObservableObject {
             show(own, background: false)
         } else if let link {
             show(link.info, background: false)
+        } else if let other = others.first(where: { $0.info.isPlaying && !echoesLink($0.info) })
+            ?? others.first(where: { $0.script != nil && !echoesLink($0.info) }) {
+            show(other.info, background: other.script == nil)
         } else {
-            shown = nil
-            isBackground = false
-            hasTrack = false
-            isPlaying = false
-            (canSeek, canNext, canPrevious) = (true, true, true)
+            clearShown()
         }
         updatePlayers(background)
     }
@@ -363,12 +416,12 @@ final class NowPlayingMonitor: ObservableObject {
                 return id == bundle || id.hasPrefix(bundle + ".")
             }?.bundleIdentifier
             guard let owner, owner != Bundle.main.bundleIdentifier, owner != latest?.bundleID,
-                  !known.contains(owner), !apps.contains(owner) else { continue }
+                  !known.contains(owner), !apps.contains(owner), !isHidden(owner), !isHidden(id) else { continue }
             apps.append(owner)
         }
         // Music and Spotify paused in the background still get a card, so they can be resumed from it.
         for app in [PlayerApp.music, .spotify] where isRunning(app) && !apps.contains(app.bundleID)
-            && app.bundleID != latest?.bundleID && !known.contains(app.bundleID) {
+            && app.bundleID != latest?.bundleID && !known.contains(app.bundleID) && !isHidden(app.bundleID) {
             apps.append(app.bundleID)
         }
         return apps.compactMap { bundle -> (info: MediaInfo, script: PlayerApp?)? in
@@ -394,8 +447,9 @@ final class NowPlayingMonitor: ObservableObject {
         for (i, entry) in entries.enumerated() where entry.script != nil { entries[i].controllable = true }
         entries += others.filter { !echoesLink($0.info) }
             .map { (info: $0.info, controllable: $0.script != nil, script: $0.script) }
-        if let latest, !echoesLink(latest) { entries.append((latest, true, PlayerApp(bundle: latest.bundleID))) }
-        entries += linked.values.map { (info: $0.info, controllable: true, script: PlayerApp?.none) }
+        if let latest, !echoesLink(latest), !isHidden(latest) { entries.append((latest, true, PlayerApp(bundle: latest.bundleID))) }
+        entries += linked.values.filter { !isHidden($0.info) }.map { (info: $0.info, controllable: true, script: PlayerApp?.none) }
+        entries = entries.filter { !isHidden($0.info) }
         guard entries.count > 1 else {
             if !players.isEmpty { withAnimation(.smooth(duration: 0.3)) { players = [] } }
             playersSignature = ""
@@ -450,7 +504,30 @@ final class NowPlayingMonitor: ObservableObject {
         return identity
     }
 
+    private func clearShown() {
+        guard shown != nil || scriptApp != nil || hasTrack || isPlaying || !title.isEmpty || !artist.isEmpty || artwork != nil else { return }
+        shown = nil
+        scriptApp = nil
+        scriptArtworkKey = ""
+        holdUntil = .distantPast
+        isBackground = false
+        hasTrack = false
+        isPlaying = false
+        title = ""
+        artist = ""
+        position = 0
+        duration = 0
+        sourceName = ""
+        sourceIcon = nil
+        sourceBundleID = ""
+        artworkSignature = ""
+        artwork = nil
+        (canSeek, canNext, canPrevious) = (true, true, true)
+    }
+
     private func show(_ info: MediaInfo, background: Bool) {
+        guard !isHidden(info) else { clearShown(); return }
+        if shown?.bundleID != info.bundleID { holdUntil = .distantPast }
         shown = info
         if isBackground != background { withAnimation(.easeOut(duration: 0.2)) { isBackground = background } }
         hasTrack = true
@@ -490,6 +567,7 @@ final class NowPlayingMonitor: ObservableObject {
         usingRemote = false
         latest = nil
         players = []
+        clearShown()
         startScripts()
     }
 }
@@ -540,10 +618,11 @@ extension NowPlayingMonitor {
     }
 
     fileprivate func scriptCommand(_ verb: String) {
-        guard let app = scriptApp else { return }
+        guard let app = scriptApp, !isHidden(app.bundleID) else { return }
         DispatchQueue.main.async { [weak self] in
-            _ = self?.runScript("tell application \"\(app.rawValue)\" to \(verb)")
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { self?.pollScripts() }
+            guard let self, !self.isHidden(app.bundleID) else { return }
+            _ = self.runScript("tell application \"\(app.rawValue)\" to \(verb)")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in self?.pollScripts() }
         }
     }
 
@@ -553,7 +632,7 @@ extension NowPlayingMonitor {
 
     private func pollScripts() {
         var best: (PlayerApp, [String])?
-        for app in [PlayerApp.music, .spotify] where isRunning(app) {
+        for app in [PlayerApp.music, .spotify] where discoverSystemPlayers && isRunning(app) && !isHidden(app.bundleID) {
             guard let line = runScript(app.infoScript) else { continue }
             let parts = line.components(separatedBy: "|||")
             guard parts.count == 5, parts[0] != "stopped" else { continue }
@@ -574,15 +653,12 @@ extension NowPlayingMonitor {
         (canSeek, canNext, canPrevious) = (true, true, true)
 
         guard let (app, parts) = best else {
-            if hasTrack {
-                hasTrack = false
-                isPlaying = false
-                scriptApp = nil
-            }
+            clearShown()
             return
         }
 
         scriptApp = app
+        isBackground = false
         hasTrack = true
         if Date() >= holdUntil { isPlaying = parts[0] == "playing" }
         title = parts[1]
@@ -613,7 +689,7 @@ extension NowPlayingMonitor {
             URLSession.shared.dataTask(with: url) { [weak self] data, _, _ in
                 guard let data, let image = NSImage(data: data) else { return }
                 DispatchQueue.main.async {
-                    if self?.scriptArtworkKey == key { self?.artwork = image }
+                    if self?.scriptArtworkKey == key && self?.isHidden(app.bundleID) == false { self?.artwork = image }
                 }
             }.resume()
         }
@@ -634,7 +710,7 @@ extension NowPlayingMonitor {
                   let url = URL(string: link), url.scheme == "https" else { return nil }
             URLSession.shared.dataTask(with: url) { [weak self] data, _, _ in
                 DispatchQueue.main.async {
-                    guard let self, self.scriptCovers[app.bundleID]?.key == key else { return }
+                    guard let self, !self.isHidden(app.bundleID), self.scriptCovers[app.bundleID]?.key == key else { return }
                     self.scriptCovers[app.bundleID] = (key, data)
                 }
             }.resume()

@@ -13,6 +13,11 @@ struct NowPlayingView: View {
 
     var body: some View {
         content
+            .contextMenu {
+                if monitor.players.count <= 1, let id = monitor.shownBundleID {
+                    Button("Hide from Isola") { monitor.hideMedia(id, name: monitor.sourceName) }
+                }
+            }
             .onChange(of: monitor.players.map(\.id)) { _, ids in
                 // It stopped, or it's the only one left: back to the list (or the one player's own view).
                 if let focusedID, !ids.contains(focusedID) || ids.count < 2 {
@@ -271,6 +276,7 @@ struct PlayerCard: View {
         .clipShape(Self.shape)
         .contentShape(Self.shape)
         .onTapGesture(perform: select)
+        .contextMenu { Button("Hide from Isola") { monitor.hideMedia(player.id, name: player.name) } }
         .onHover { hovering = $0 }
         .animation(.easeOut(duration: 0.15), value: hovering)
     }
@@ -411,6 +417,7 @@ struct FocusedPlayer: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Self.shape.fill(Color.islandFill)
             .matchedGeometryEffect(id: "card-\(player.id)", in: hero))
+        .contextMenu { Button("Hide from Isola") { monitor.hideMedia(player.id, name: player.name) } }
         .onAppear {
             withAnimation(Motion.settle.delay(0.12)) { shown = true }
         }
